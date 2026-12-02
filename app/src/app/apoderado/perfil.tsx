@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -16,11 +16,18 @@ import { useConsulta } from '@/sesion/useConsulta';
 
 const CURSOS = [4, 5, 6] as const;
 
-// Crear o editar el perfil del estudiante (CU-9; RF-A1, A3, A4, A5): solo alias, curso y un
-// PIN corto. No se piden nombre completo, RUT, colegio ni fecha de nacimiento (RNF-S2).
-// Al editar, el PIN vacío se mantiene, y cambiar de curso conserva el historial (RF-A4).
-function FormularioPerfil({ existente }: { existente: PerfilEstudiante | null }) {
-  const { sesion, recordarPerfil } = useSesion();
+// Crear o editar el perfil de un estudiante (CU-9; RF-A1, A3, A4, A5): solo alias, curso y un
+// PIN corto propio de cada estudiante (hasta 3 por cuenta). No se piden nombre completo, RUT, colegio ni fecha de nacimiento (RNF-S2).
+// Al editar, el PIN vacío se mantiene, y cambiar de curso conserva el historial (RF-A4). También
+// se puede borrar el perfil con todo su historial, previa confirmación (RF-A6).
+function FormularioPerfil({
+  existente,
+  puedeVolver,
+}: {
+  existente: PerfilEstudiante | null;
+  puedeVolver: boolean; // ya hay otros estudiantes: se puede volver al panel sin guardar
+}) {
+  const { sesion, perfiles, recordarPerfil, recordarPerfiles } = useSesion();
   const consultas = useQueryClient();
   const editando = existente !== null;
   const [alias, setAlias] = useState(existente?.alias ?? '');
@@ -42,18 +49,47 @@ function FormularioPerfil({ existente }: { existente: PerfilEstudiante | null })
     setEnviando(true);
     try {
       const datos = { alias: alias.trim(), curso, ...(cambiaPin ? { pin } : {}) };
-      const perfil = editando
-        ? await api.editarEstudiante(sesion!.token, datos)
+      const perfil = existente
+        ? await api.editarEstudiante(sesion!.token, existente.id, datos)
         : await api.crearEstudiante(sesion!.token, { ...datos, pin });
       await recordarPerfil({ id: perfil.id, alias: perfil.alias, curso: perfil.curso });
       await consultas.invalidateQueries({ queryKey: ['panel-apoderado'] });
-      await consultas.invalidateQueries({ queryKey: ['estudiante-del-apoderado'] });
-      router.replace('/apoderado');
+      await consultas.invalidateQueries({ queryKey: ['estudiantes-del-apoderado'] });
+      router.replace({ pathname: '/apoderado', params: { estudiante: perfil.id } });
     } catch (e) {
       setAviso(e instanceof ErrorApi ? e.message : 'Algo salió mal. Intenta otra vez.');
     } finally {
       setEnviando(false);
     }
+  };
+
+  const borrar = () => {
+    if (!existente) return;
+    Alert.alert(
+      `¿Borrar el perfil de ${existente.alias}?`,
+      'Se borrará todo su avance y sus logros. Esto no se puede deshacer.',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Borrar',
+          style: 'destructive',
+          onPress: async () => {
+            setAviso('');
+            setEnviando(true);
+            try {
+              await api.borrarEstudiante(sesion!.token, existente.id);
+              await recordarPerfiles(perfiles.filter((p) => p.id !== existente.id));
+              await consultas.invalidateQueries({ queryKey: ['estudiantes-del-apoderado'] });
+              consultas.removeQueries({ queryKey: ['panel-apoderado'] });
+              router.replace('/apoderado');
+            } catch (e) {
+              setAviso(e instanceof ErrorApi ? e.message : 'Algo salió mal. Intenta otra vez.');
+              setEnviando(false);
+            }
+          },
+        },
+      ],
+    );
   };
 
   return (
@@ -67,7 +103,7 @@ function FormularioPerfil({ existente }: { existente: PerfilEstudiante | null })
             <View className="flex-row items-center gap-3">
               <Octavio tamano={56} conVarita />
               <Text className="flex-1 font-nunito-black text-lg text-tinta">
-                {editando ? 'Editar perfil' : 'Perfil del estudiante'}
+                {existente ? `Editar perfil de ${existente.alias}` : 'Nuevo estudiante'}
               </Text>
             </View>
             <Text className="font-nunito-bold text-sm text-apagado-oscuro">
@@ -128,7 +164,7 @@ function FormularioPerfil({ existente }: { existente: PerfilEstudiante | null })
                 deshabilitado={enviando}
               />
             </View>
-            {editando && (
+            {puedeVolver && (
               <Pressable
                 accessibilityRole="button"
                 onPress={() => router.replace('/apoderado')}
@@ -139,6 +175,19 @@ function FormularioPerfil({ existente }: { existente: PerfilEstudiante | null })
                 </Text>
               </Pressable>
             )}
+            {existente && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityHint="Borra el perfil y todo su avance. Pide confirmación."
+                onPress={borrar}
+                disabled={enviando}
+                className="mt-2 items-center rounded-2xl border-[1.5px] border-red-300 py-3"
+              >
+                <Text className="font-nunito-extrabold text-sm text-red-700">
+                  Borrar perfil de {existente.alias}
+                </Text>
+              </Pressable>
+            )}
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -146,11 +195,12 @@ function FormularioPerfil({ existente }: { existente: PerfilEstudiante | null })
   );
 }
 
-// Si la cuenta ya tiene estudiante, el formulario se abre para editarlo.
+// Con ?id= se edita ese estudiante; sin él, se crea uno nuevo.
 function CargarPerfil() {
-  const consulta = useConsulta('estudiante-del-apoderado', api.estudianteDelApoderado);
+  const { id } = useLocalSearchParams<{ id?: string }>();
+  const consulta = useConsulta('estudiantes-del-apoderado', api.estudiantesDelApoderado);
   if (consulta.isPending) return <EstadoConsulta texto="Cargando el perfil…" esTablet={false} />;
-  if (consulta.isError && !(consulta.error instanceof ErrorApi && consulta.error.estado === 404)) {
+  if (consulta.isError) {
     return (
       <EstadoConsulta
         texto={consulta.error.message}
@@ -159,7 +209,8 @@ function CargarPerfil() {
       />
     );
   }
-  return <FormularioPerfil existente={consulta.data ?? null} />;
+  const existente = (id && consulta.data.find((e) => e.id === id)) || null;
+  return <FormularioPerfil existente={existente} puedeVolver={consulta.data.length > 0} />;
 }
 
 export default function PantallaPerfil() {

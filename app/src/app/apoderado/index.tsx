@@ -1,9 +1,9 @@
-import { Redirect, router } from 'expo-router';
-import { useState } from 'react';
+import { Redirect, router, useLocalSearchParams } from 'expo-router';
+import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { api, ErrorApi } from '@/api/cliente';
+import { api, type PerfilEstudiante } from '@/api/cliente';
 import { EstadoConsulta } from '@/components/EstadoConsulta';
 import { GraficoSemanal } from '@/components/GraficoSemanal';
 import { MedidorDominio } from '@/components/MedidorDominio';
@@ -22,21 +22,74 @@ const duracion = (minutos: number) => {
   return m === 0 ? `${h} h` : `${h} h ${m} min`;
 };
 
+const MAX_ESTUDIANTES = 3; // RF-A1 (el servidor también lo controla)
+
 // Panel del apoderado (CU-10, F4): resumen semanal, qué está aprendiendo y sugerencia de la
 // semana. Pocos indicadores y encuadre de avance (RF-DA4, DA6). Todo viene calculado del
-// servidor por reglas, sin LLM (AD-6): la app solo lo muestra.
+// servidor por reglas, sin LLM (AD-6): la app solo lo muestra. Con varios estudiantes en la
+// cuenta (hasta 3, RF-A1) se elige de cuál ver el progreso.
 function Panel() {
+  const { esTablet: g } = useDistribucion();
+  const { estudiante: pedido } = useLocalSearchParams<{ estudiante?: string }>();
+  // Lo que se toca en el selector vale mientras no llegue otro estudiante por la ruta (p. ej.
+  // al volver de crear uno, se muestra el nuevo).
+  const [eleccion, setEleccion] = useState<{ id: string; pedido?: string }>();
+  const elegidoId = eleccion && eleccion.pedido === pedido ? eleccion.id : pedido;
+  const { recordarPerfiles } = useSesion();
+  const lista = useConsulta('estudiantes-del-apoderado', api.estudiantesDelApoderado);
+  const estudiantes = lista.data;
+
+  // El teléfono recuerda los perfiles de la cuenta para la pantalla de acceso.
+  useEffect(() => {
+    if (estudiantes)
+      recordarPerfiles(estudiantes.map(({ id, alias, curso }) => ({ id, alias, curso })));
+  }, [estudiantes, recordarPerfiles]);
+
+  if (lista.isPending) {
+    return <EstadoConsulta texto="Octavio está reuniendo el avance…" esTablet={g} />;
+  }
+  if (lista.isError) {
+    return (
+      <EstadoConsulta
+        texto={lista.error.message}
+        esTablet={g}
+        onReintentar={() => lista.refetch()}
+      />
+    );
+  }
+  // La cuenta todavía no tiene estudiantes: primero se crea un perfil (CU-9).
+  if (lista.data.length === 0) return <Redirect href="/apoderado/perfil" />;
+  const elegido = lista.data.find((e) => e.id === elegidoId) ?? lista.data[0];
+  return (
+    <PanelEstudiante
+      key={elegido.id}
+      estudiantes={lista.data}
+      elegido={elegido}
+      onElegir={(id) => setEleccion({ id, pedido })}
+    />
+  );
+}
+
+function PanelEstudiante({
+  estudiantes,
+  elegido,
+  onElegir,
+}: {
+  estudiantes: PerfilEstudiante[];
+  elegido: PerfilEstudiante;
+  onElegir: (id: string) => void;
+}) {
   const { dosColumnas, esTablet: g } = useDistribucion();
   const [periodo, setPeriodo] = useState<Periodo>('esta');
   const { cerrar } = useSesion();
-  const consulta = useConsulta('panel-apoderado', api.panelApoderado);
+  const consulta = useConsulta(
+    'panel-apoderado',
+    (token) => api.panelApoderado(token, elegido.id),
+    elegido.id,
+  );
 
   if (consulta.isPending) {
     return <EstadoConsulta texto="Octavio está reuniendo el avance…" esTablet={g} />;
-  }
-  if (consulta.error instanceof ErrorApi && consulta.error.estado === 404) {
-    // La cuenta todavía no tiene estudiante: primero se crea su perfil (CU-9).
-    return <Redirect href="/apoderado/perfil" />;
   }
   if (consulta.isError) {
     return (
@@ -75,8 +128,40 @@ function Panel() {
     </View>
   );
 
+  const chip = (texto: string, elegida: boolean, onPress: () => void, etiqueta?: string) => (
+    <Pressable
+      key={texto}
+      accessibilityRole="button"
+      accessibilityLabel={etiqueta ?? texto}
+      accessibilityState={{ selected: elegida }}
+      onPress={onPress}
+      className={`rounded-full border-[1.5px] ${g ? 'px-5 py-2.5' : 'px-4 py-2'} ${
+        elegida ? 'border-primario bg-primario' : 'border-borde bg-white active:bg-fondo'
+      }`}
+    >
+      <Text
+        className={`font-nunito-extrabold ${g ? 'text-lg' : 'text-sm'} ${
+          elegida ? 'text-white' : 'text-primario'
+        }`}
+      >
+        {texto}
+      </Text>
+    </Pressable>
+  );
+
+  // De qué estudiante se ve el progreso, y agregar otro mientras haya cupo.
+  const selector = (estudiantes.length > 1 || estudiantes.length < MAX_ESTUDIANTES) && (
+    <View className="flex-row flex-wrap gap-2">
+      {estudiantes.length > 1 &&
+        estudiantes.map((e) => chip(e.alias, e.id === elegido.id, () => onElegir(e.id)))}
+      {estudiantes.length < MAX_ESTUDIANTES &&
+        chip('+ Agregar estudiante', false, () => router.push('/apoderado/perfil'))}
+    </View>
+  );
+
   const encabezado = (
     <View className="gap-3">
+      {selector}
       <View className="flex-row items-end justify-between gap-3">
         <View className="flex-1">
           <Text className={`font-nunito-bold text-seccion ${g ? 'text-base' : 'text-xs'}`}>
@@ -181,7 +266,7 @@ function Panel() {
       </Text>
       <Pressable
         accessibilityRole="button"
-        onPress={() => router.push('/apoderado/perfil')}
+        onPress={() => router.push({ pathname: '/apoderado/perfil', params: { id: elegido.id } })}
         className="py-1"
       >
         <Text

@@ -59,26 +59,51 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/apoderado/estudiante': {
+  '/apoderado/estudiantes': {
     parameters: {
       query?: never;
       header?: never;
       path?: never;
       cookie?: never;
     };
-    /** Ver Estudiante */
-    get: operations['ver_estudiante_apoderado_estudiante_get'];
+    /**
+     * Listar Estudiantes
+     * @description Los estudiantes de la cuenta, en el orden en que se crearon (vacío si no hay).
+     */
+    get: operations['listar_estudiantes_apoderado_estudiantes_get'];
     put?: never;
     /** Crear Estudiante */
-    post: operations['crear_estudiante_apoderado_estudiante_post'];
+    post: operations['crear_estudiante_apoderado_estudiantes_post'];
     delete?: never;
     options?: never;
     head?: never;
-    /** Editar Estudiante */
-    patch: operations['editar_estudiante_apoderado_estudiante_patch'];
+    patch?: never;
     trace?: never;
   };
-  '/apoderado/dashboard': {
+  '/apoderado/estudiantes/{estudiante_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /**
+     * Borrar Estudiante
+     * @description Borra el perfil y todo su historial (intentos, dominio por OA, logros), sin vuelta atrás.
+     *
+     *     Las tablas hijas tienen ON DELETE CASCADE. Libera el cupo para otro estudiante (RF-A1).
+     */
+    delete: operations['borrar_estudiante_apoderado_estudiantes__estudiante_id__delete'];
+    options?: never;
+    head?: never;
+    /** Editar Estudiante */
+    patch: operations['editar_estudiante_apoderado_estudiantes__estudiante_id__patch'];
+    trace?: never;
+  };
+  '/apoderado/estudiantes/{estudiante_id}/dashboard': {
     parameters: {
       query?: never;
       header?: never;
@@ -87,9 +112,9 @@ export interface paths {
     };
     /**
      * Ver Dashboard
-     * @description Panel de progreso (CU-10, F4): agregación determinista, sin LLM.
+     * @description Panel de progreso de un estudiante (CU-10, F4): agregación determinista, sin LLM.
      */
-    get: operations['ver_dashboard_apoderado_dashboard_get'];
+    get: operations['ver_dashboard_apoderado_estudiantes__estudiante_id__dashboard_get'];
     put?: never;
     post?: never;
     delete?: never;
@@ -758,7 +783,7 @@ export interface operations {
       };
     };
   };
-  ver_estudiante_apoderado_estudiante_get: {
+  listar_estudiantes_apoderado_estudiantes_get: {
     parameters: {
       query?: never;
       header?: never;
@@ -773,12 +798,12 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['PerfilEstudiante'];
+          'application/json': components['schemas']['PerfilEstudiante'][];
         };
       };
     };
   };
-  crear_estudiante_apoderado_estudiante_post: {
+  crear_estudiante_apoderado_estudiantes_post: {
     parameters: {
       query?: never;
       header?: never;
@@ -811,11 +836,42 @@ export interface operations {
       };
     };
   };
-  editar_estudiante_apoderado_estudiante_patch: {
+  borrar_estudiante_apoderado_estudiantes__estudiante_id__delete: {
     parameters: {
       query?: never;
       header?: never;
-      path?: never;
+      path: {
+        estudiante_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  editar_estudiante_apoderado_estudiantes__estudiante_id__patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        estudiante_id: string;
+      };
       cookie?: never;
     };
     requestBody: {
@@ -844,11 +900,13 @@ export interface operations {
       };
     };
   };
-  ver_dashboard_apoderado_dashboard_get: {
+  ver_dashboard_apoderado_estudiantes__estudiante_id__dashboard_get: {
     parameters: {
       query?: never;
       header?: never;
-      path?: never;
+      path: {
+        estudiante_id: string;
+      };
       cookie?: never;
     };
     requestBody?: never;
@@ -860,6 +918,15 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['PanelApoderado'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
         };
       };
     };

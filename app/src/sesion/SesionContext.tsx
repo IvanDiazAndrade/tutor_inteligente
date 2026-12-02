@@ -3,7 +3,8 @@ import { createContext, type ReactNode, useCallback, useContext, useEffect, useS
 
 // Sesión en el dispositivo (RNF-S1): el token se guarda cifrado con expo-secure-store.
 // También se recuerdan los perfiles de estudiante que entraron en este teléfono (solo id,
-// alias y curso) para que el niño elija su perfil sin escribir un correo (RF-A3).
+// alias y curso) para que el niño elija su perfil sin escribir un correo y entre con su PIN
+// (RF-A3). Una cuenta tiene hasta 3 estudiantes (RF-A1).
 
 export type Rol = 'apoderado' | 'estudiante';
 export type PerfilRecordado = { id: string; alias: string; curso: number };
@@ -17,6 +18,7 @@ type ValorSesion = {
   iniciar: (token: string, rol: Rol) => Promise<void>;
   cerrar: () => Promise<void>;
   recordarPerfil: (perfil: PerfilRecordado) => Promise<void>;
+  recordarPerfiles: (lista: PerfilRecordado[]) => Promise<void>;
 };
 
 const CLAVE_SESION = 'tutor.sesion';
@@ -69,9 +71,16 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
     [perfiles],
   );
 
+  // Reemplaza los perfiles recordados por los de la cuenta, tal como los da el servidor: así
+  // desaparecen los que ya no existen y aparecen los creados desde otro teléfono.
+  const recordarPerfiles = useCallback(async (lista: PerfilRecordado[]) => {
+    await SecureStore.setItemAsync(CLAVE_PERFILES, JSON.stringify(lista));
+    setPerfiles(lista);
+  }, []);
+
   return (
     <ContextoSesion.Provider
-      value={{ cargando, sesion, perfiles, iniciar, cerrar, recordarPerfil }}
+      value={{ cargando, sesion, perfiles, iniciar, cerrar, recordarPerfil, recordarPerfiles }}
     >
       {children}
     </ContextoSesion.Provider>

@@ -13,7 +13,7 @@ import { useSesion } from '@/sesion/SesionContext';
 
 // Ingreso del apoderado con correo y contraseña (CU-1, RF-A1, RF-A2; mockup "Acceso", panel A).
 export default function IngresoApoderado() {
-  const { iniciar, recordarPerfil } = useSesion();
+  const { iniciar, recordarPerfiles } = useSesion();
   const [correo, setCorreo] = useState('');
   const [contrasena, setContrasena] = useState('');
   const [aviso, setAviso] = useState('');
@@ -28,7 +28,7 @@ export default function IngresoApoderado() {
     setEnviando(true);
     try {
       const { token } = await api.ingresarApoderado(correo.trim(), contrasena);
-      await entrarComoApoderado(token, iniciar, recordarPerfil);
+      await entrarComoApoderado(token, iniciar, recordarPerfiles);
     } catch (e) {
       setAviso(e instanceof ErrorApi ? e.message : 'Algo salió mal. Intenta otra vez.');
     } finally {

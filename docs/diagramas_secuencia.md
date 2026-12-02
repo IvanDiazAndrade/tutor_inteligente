@@ -14,8 +14,10 @@ Todas las rutas van sobre HTTPS con el JWT en la cabecera `Authorization` (salvo
 | `POST /auth/apoderado/registro` | — | CU-9 | apoderado creado |
 | `POST /auth/apoderado/login` | — | CU-1 | JWT de apoderado |
 | `POST /auth/estudiante/login` | — | CU-1 (§2) | JWT de estudiante |
-| `POST /apoderado/estudiante` · `PATCH /apoderado/estudiante` | apoderado | CU-9 | perfil (alias, curso); fija o cambia el PIN |
-| `GET /apoderado/dashboard` | apoderado | F4 | resumen semanal, medidores, unidades difíciles, sugerencias |
+| `GET /apoderado/estudiantes` | apoderado | CU-9 | perfiles de la cuenta (hasta 3), en orden de creación |
+| `POST /apoderado/estudiantes` · `PATCH /apoderado/estudiantes/{id}` | apoderado | CU-9 | perfil (alias, curso); fija o cambia su PIN. Crear un cuarto responde 409 |
+| `DELETE /apoderado/estudiantes/{id}` | apoderado | CU-9 | borra el perfil y todo su historial (RF-A6); responde 204 |
+| `GET /apoderado/estudiantes/{id}/dashboard` | apoderado | F4 | resumen semanal, medidores, unidades difíciles, sugerencias del estudiante elegido |
 | `GET /estudiante/perfil` | estudiante | CU-6 | alias, curso y puntos |
 | `GET /estudiante/unidades` | estudiante | CU-2 | unidades visibles con estrellas + unidad sugerida + `conEjercicios` (si ya hay ejercicios activos para practicarla) |
 | `GET /estudiante/lecciones` | estudiante | CU-15 | lecciones de las unidades visibles, con sus partes (RF-D9) |
@@ -214,8 +216,8 @@ sequenceDiagram
     participant M as MotorAdaptativo
     participant DB as PostgreSQL
 
-    P->>App: entra como apoderado
-    App->>D: GET /apoderado/dashboard
+    P->>App: entra como apoderado y elige un estudiante
+    App->>D: GET /apoderado/estudiantes/{id}/dashboard
     D->>DB: resumen semanal (intento, sesion)
     D->>M: bandas y marca "para repasar" (dominio_oa)
     D->>DB: unidades con más errores o más pistas

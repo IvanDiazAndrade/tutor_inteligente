@@ -30,6 +30,8 @@ class Settings(BaseSettings):
     # PIN del estudiante: bloqueo temporal tras varios fallos (diagramas_secuencia.md §2).
     pin_max_fallos: int = 5
     pin_minutos_bloqueo: int = 5
+    # Estudiantes por cuenta (RF-A1, actualización 23-nov-2026: antes uno solo).
+    max_estudiantes: int = 3
     # Motor adaptativo (modelo_estudiante.md §1-4). En configuración y no en código: se
     # calibran en TT2 con datos sintéticos (§9).
     motor_alfa: Decimal = Decimal("0.3")

@@ -41,14 +41,30 @@ def test_dominio_oa_parte_en_indice_05_y_nivel_2(sesion):
     assert dominio.nivel_actual == 2
 
 
-def test_un_apoderado_tiene_un_solo_estudiante(sesion):
+def test_un_apoderado_puede_tener_varios_estudiantes(sesion):
+    # La base lo permite; el máximo de 3 lo controla la API (RF-A1).
     apoderado = Apoderado(email="b@ejemplo.cl", password_hash="x")
     _estudiante(sesion, apoderado)
     sesion.flush()
 
     sesion.add(Estudiante(apoderado_id=apoderado.id, alias="Tomás", curso=4, pin_hash="x"))
-    with pytest.raises(IntegrityError):
-        sesion.flush()
+    sesion.flush()
+    sesion.refresh(apoderado)
+    assert [e.alias for e in apoderado.estudiantes] == ["Vale", "Tomás"]
+
+
+def test_borrar_un_estudiante_borra_su_historial(sesion):
+    # RF-A6: las tablas hijas tienen ON DELETE CASCADE.
+    unidad = _unidad(sesion)
+    estudiante = _estudiante(sesion, Apoderado(email="c@ejemplo.cl", password_hash="x"))
+    sesion.flush()
+    sesion.add(DominioOA(estudiante_id=estudiante.id, unidad_id=unidad.id))
+    sesion.flush()
+
+    sesion.delete(estudiante)
+    sesion.flush()
+    sesion.expire_all()
+    assert sesion.query(DominioOA).count() == 0
 
 
 def test_el_correo_no_distingue_mayusculas(sesion):

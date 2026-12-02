@@ -1,24 +1,45 @@
-"""Rutas del apoderado: perfil del estudiante (CU-9; RF-A1, A4, A5) y panel (CU-10)."""
+"""Rutas del apoderado: perfiles de sus estudiantes (CU-9; RF-A1, A4, A5, A6) y panel (CU-10).
+
+Una cuenta puede tener hasta `max_estudiantes` estudiantes (RF-A1, actualización 23-nov-2026:
+hermanos que comparten el teléfono). Cada uno entra con su propio PIN (RF-A3).
+"""
+
+import uuid
 
 from fastapi import APIRouter, HTTPException, status
 
 from tutor import dashboard
+from tutor.config import get_settings
 from tutor.esquemas import EstudianteCambios, EstudianteNuevo, PanelApoderado, PerfilEstudiante
-from tutor.modelos import Estudiante
+from tutor.modelos import Apoderado, Estudiante
 from tutor.seguridad import ApoderadoActual, SesionBD, hashear
 
 router = APIRouter(prefix="/apoderado", tags=["apoderado"])
 
-SIN_PERFIL = HTTPException(status.HTTP_404_NOT_FOUND, "Todavía no hay un perfil de estudiante.")
+
+def _suyo(apoderado: Apoderado, estudiante_id: uuid.UUID) -> Estudiante:
+    """Uno de los estudiantes de la cuenta. Un id ajeno responde igual que uno inexistente."""
+    for estudiante in apoderado.estudiantes:
+        if estudiante.id == estudiante_id:
+            return estudiante
+    raise HTTPException(status.HTTP_404_NOT_FOUND, "Estudiante no encontrado.")
 
 
-@router.post("/estudiante", status_code=status.HTTP_201_CREATED, response_model=PerfilEstudiante)
+@router.get("/estudiantes", response_model=list[PerfilEstudiante])
+def listar_estudiantes(apoderado: ApoderadoActual) -> list[Estudiante]:
+    """Los estudiantes de la cuenta, en el orden en que se crearon (vacío si no hay)."""
+    return apoderado.estudiantes
+
+
+@router.post("/estudiantes", status_code=status.HTTP_201_CREATED, response_model=PerfilEstudiante)
 def crear_estudiante(
     datos: EstudianteNuevo, apoderado: ApoderadoActual, sesion: SesionBD
 ) -> Estudiante:
-    if apoderado.estudiante is not None:
-        # Un apoderado, un estudiante (RF-A1, por ratificar con el equipo).
-        raise HTTPException(status.HTTP_409_CONFLICT, "La cuenta ya tiene un estudiante.")
+    maximo = get_settings().max_estudiantes
+    if len(apoderado.estudiantes) >= maximo:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, f"La cuenta ya tiene {maximo} estudiantes, el máximo."
+        )
     estudiante = Estudiante(
         apoderado=apoderado, alias=datos.alias, curso=datos.curso, pin_hash=hashear(datos.pin)
     )
@@ -27,28 +48,14 @@ def crear_estudiante(
     return estudiante
 
 
-@router.get("/estudiante", response_model=PerfilEstudiante)
-def ver_estudiante(apoderado: ApoderadoActual) -> Estudiante:
-    if apoderado.estudiante is None:
-        raise SIN_PERFIL
-    return apoderado.estudiante
-
-
-@router.get("/dashboard", response_model=PanelApoderado)
-def ver_dashboard(apoderado: ApoderadoActual, sesion: SesionBD) -> PanelApoderado:
-    """Panel de progreso (CU-10, F4): agregación determinista, sin LLM."""
-    if apoderado.estudiante is None:
-        raise SIN_PERFIL
-    return dashboard.panel(sesion, apoderado.estudiante)
-
-
-@router.patch("/estudiante", response_model=PerfilEstudiante)
+@router.patch("/estudiantes/{estudiante_id}", response_model=PerfilEstudiante)
 def editar_estudiante(
-    cambios: EstudianteCambios, apoderado: ApoderadoActual, sesion: SesionBD
+    estudiante_id: uuid.UUID,
+    cambios: EstudianteCambios,
+    apoderado: ApoderadoActual,
+    sesion: SesionBD,
 ) -> Estudiante:
-    estudiante = apoderado.estudiante
-    if estudiante is None:
-        raise SIN_PERFIL
+    estudiante = _suyo(apoderado, estudiante_id)
     if cambios.alias is not None:
         estudiante.alias = cambios.alias
     if cambios.curso is not None:
@@ -60,3 +67,25 @@ def editar_estudiante(
         estudiante.bloqueado_hasta = None
     sesion.commit()
     return estudiante
+
+
+@router.delete("/estudiantes/{estudiante_id}", status_code=status.HTTP_204_NO_CONTENT)
+def borrar_estudiante(
+    estudiante_id: uuid.UUID, apoderado: ApoderadoActual, sesion: SesionBD
+) -> None:
+    """Borra el perfil y todo su historial (intentos, dominio por OA, logros), sin vuelta atrás.
+
+    Las tablas hijas tienen ON DELETE CASCADE. Libera el cupo para otro estudiante (RF-A1).
+    """
+    estudiante = _suyo(apoderado, estudiante_id)
+    apoderado.estudiantes.remove(estudiante)
+    sesion.delete(estudiante)
+    sesion.commit()
+
+
+@router.get("/estudiantes/{estudiante_id}/dashboard", response_model=PanelApoderado)
+def ver_dashboard(
+    estudiante_id: uuid.UUID, apoderado: ApoderadoActual, sesion: SesionBD
+) -> PanelApoderado:
+    """Panel de progreso de un estudiante (CU-10, F4): agregación determinista, sin LLM."""
+    return dashboard.panel(sesion, _suyo(apoderado, estudiante_id))

@@ -68,20 +68,24 @@ def _dominio(sesion, estudiante, indice, fecha, unidad=UNIDAD):
     sesion.flush()
 
 
-def test_sin_perfil_de_estudiante_responde_404(cliente, sesion):
+def _ruta(estudiante) -> str:
+    return f"/apoderado/estudiantes/{estudiante.id}/dashboard"
+
+
+def test_el_panel_de_un_estudiante_ajeno_responde_404(cliente, sesion, estudiante):
     apoderado = Apoderado(email="solo@ejemplo.cl", password_hash="x")
     sesion.add(apoderado)
     sesion.commit()
     cabecera = {"Authorization": f"Bearer {crear_token(apoderado.id, 'apoderado')}"}
-    assert cliente.get("/apoderado/dashboard", headers=cabecera).status_code == 404
+    assert cliente.get(_ruta(estudiante), headers=cabecera).status_code == 404
 
 
-def test_el_estudiante_no_puede_ver_el_panel(cliente, cabecera):
-    assert cliente.get("/apoderado/dashboard", headers=cabecera).status_code == 403
+def test_el_estudiante_no_puede_ver_el_panel(cliente, cabecera, estudiante):
+    assert cliente.get(_ruta(estudiante), headers=cabecera).status_code == 403
 
 
-def test_sin_practica_el_panel_sugiere_empezar(cliente, cabecera_apoderado):
-    datos = cliente.get("/apoderado/dashboard", headers=cabecera_apoderado).json()
+def test_sin_practica_el_panel_sugiere_empezar(cliente, cabecera_apoderado, estudiante):
+    datos = cliente.get(_ruta(estudiante), headers=cabecera_apoderado).json()
 
     assert datos["alias"] == "Vale" and datos["curso"] == 5
     assert datos["estaSemana"] == {
@@ -94,14 +98,16 @@ def test_sin_practica_el_panel_sugiere_empezar(cliente, cabecera_apoderado):
     assert datos["sugerencia"].startswith("Esta semana pueden empezar con ")
 
 
-def test_la_practica_real_aparece_en_el_panel(cliente, cabecera, cabecera_apoderado, sesion):
+def test_la_practica_real_aparece_en_el_panel(
+    cliente, cabecera, cabecera_apoderado, sesion, estudiante
+):
     primero = _servir(cliente, cabecera)
     correcta = _ejercicio(sesion, primero["servidoId"]).respuesta_final
     _responder(cliente, cabecera, primero["servidoId"], correcta)
     segundo = _servir(cliente, cabecera)
     _responder(cliente, cabecera, segundo["servidoId"], _incorrecta(sesion, segundo["servidoId"]))
 
-    datos = cliente.get("/apoderado/dashboard", headers=cabecera_apoderado).json()
+    datos = cliente.get(_ruta(estudiante), headers=cabecera_apoderado).json()
 
     semana = datos["estaSemana"]
     assert (semana["ejercicios"], semana["respuestas"], semana["correctas"]) == (2, 2, 1)

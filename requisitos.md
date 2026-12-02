@@ -36,11 +36,12 @@
 
 | ID | Requerimiento | Prioridad | CU |
 |---|---|---|---|
-| RF-A1 | El sistema permitirá al apoderado registrarse con correo y contraseña, y crear un (1) perfil de estudiante asociado, indicando nombre/alias y curso (4°, 5° o 6° básico). | M | CU-9 |
+| RF-A1 | El sistema permitirá al apoderado registrarse con correo y contraseña, y crear hasta tres (3) perfiles de estudiante asociados, indicando nombre/alias, curso (4°, 5° o 6° básico) y un PIN propio de cada uno. *(Actualización 23-nov-2026: antes, un solo perfil por cuenta; se amplía para hermanos que comparten el teléfono. Cada estudiante sigue entrando con su propio PIN, RF-A3.)* | M | CU-9 |
 | RF-A2 | El sistema permitirá iniciar y cerrar sesión con dos roles diferenciados: `estudiante` y `apoderado`, con vistas e interfaces distintas por rol. La pantalla de acceso permitirá elegir si se entra a la interfaz del estudiante o a la del apoderado. | M | CU-1 |
 | RF-A3 | El acceso del estudiante desde el dispositivo del hogar usará un mecanismo simple y adecuado a su edad (p. ej., selección de perfil + PIN corto definido por el apoderado), evitando contraseñas alfanuméricas complejas. | S | CU-1 |
 | RF-A4 | El apoderado podrá editar el curso del estudiante (p. ej., promoverlo de 4° a 5°) sin perder el historial de progreso. | S | CU-9 |
 | RF-A5 | El perfil del estudiante se creará con datos mínimos (alias y curso); el sistema no solicitará RUT, colegio, fecha de nacimiento exacta ni otros datos identificatorios del menor. | M | CU-9 |
+| RF-A6 | El apoderado podrá borrar el perfil de un estudiante de su cuenta, previa confirmación. Se eliminan también todos sus registros de desempeño (intentos, dominio por OA, logros), sin posibilidad de recuperarlos, y se libera el cupo para otro perfil. *(Agregado 02-dic-2026; responde al derecho de supresión de la Ley 21.719, RNF-S2.)* | S | CU-9 |
 
 ### 3.2 Módulo del dominio: contenido y ejercicios (RF-D)
 
