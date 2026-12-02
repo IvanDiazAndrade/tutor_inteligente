@@ -16,14 +16,16 @@ Todas las rutas van sobre HTTPS con el JWT en la cabecera `Authorization` (salvo
 | `POST /auth/estudiante/login` | — | CU-1 (§2) | JWT de estudiante |
 | `POST /apoderado/estudiante` · `PATCH /apoderado/estudiante` | apoderado | CU-9 | perfil (alias, curso); fija o cambia el PIN |
 | `GET /apoderado/dashboard` | apoderado | F4 | resumen semanal, medidores, unidades difíciles, sugerencias |
-| `GET /estudiante/unidades` | estudiante | CU-2 | unidades visibles con estrellas + unidad sugerida |
+| `GET /estudiante/perfil` | estudiante | CU-6 | alias, curso y puntos |
+| `GET /estudiante/unidades` | estudiante | CU-2 | unidades visibles con estrellas + unidad sugerida + `conEjercicios` (si ya hay ejercicios activos para practicarla) |
+| `GET /estudiante/lecciones` | estudiante | CU-15 | lecciones de las unidades visibles, con sus partes (RF-D9) |
 | `POST /estudiante/sesiones` · `POST /estudiante/sesiones/{id}/cierre` | estudiante | — | abre y cierra la sesión |
 | `POST /estudiante/unidades/{unidad}/ejercicio` | estudiante | F1 | `EjercicioParaEstudiante` + id del ejercicio servido |
 | `POST /estudiante/servidos/{id}/respuestas` | estudiante | F2 | `RespuestaTutor` |
 | `POST /estudiante/servidos/{id}/pistas` | estudiante | F3 | `RespuestaTutor` |
 | `POST /estudiante/servidos/{id}/no-entiendo` | estudiante | F2 | `RespuestaTutor` |
 | `POST /estudiante/servidos/{id}/resolver-juntos` | estudiante | RF-P7 | pasos narrados + id del ejercicio análogo |
-| `GET /estudiante/progreso` | estudiante | CU-6 | puntos, estrellas e insignias |
+| `GET /estudiante/progreso` | estudiante | CU-6 | puntos totales y de la semana, mejor semana anterior, ejercicios resueltos, estrellas e insignias |
 
 `RespuestaTutor` = `{ resultado: correcta | incorrecta | formato_invalido, mensaje, puntos, pistasRestantes, ofreceResolverJuntos, cambioNivel, degradado }`. Nunca contiene la respuesta final ni la solución de referencia.
 
