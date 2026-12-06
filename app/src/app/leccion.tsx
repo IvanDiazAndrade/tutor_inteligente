@@ -11,6 +11,7 @@ import { EstadoConsulta } from '@/components/EstadoConsulta';
 import { Octavio } from '@/components/Octavio';
 import { OctavioHablando } from '@/components/OctavioHablando';
 import { useDistribucion } from '@/hooks/useDistribucion';
+import { marcarLeccionVista } from '@/sesion/leccionesVistas';
 import { Protegida } from '@/sesion/Protegida';
 import { nombreLeccion, useContenidoEstudiante } from '@/sesion/useContenidoEstudiante';
 import { useVoz } from '@/voz/useVoz';
@@ -27,8 +28,10 @@ const sinCortes = (texto: string) =>
 
 // Lección de una unidad (RF-D9): Octavio explica una parte a la vez y el niño avanza con
 // "Siguiente". Al terminar, invita a los ejercicios. Los textos vienen del servidor.
+// Al terminarla o saltarla queda vista: la próxima vez la unidad abre los ejercicios. Con
+// ?repaso=1 se abrió desde los ejercicios ("Ver lección"), y al terminar vuelve a ellos.
 function PantallaLeccion() {
-  const { unidad } = useLocalSearchParams<{ unidad: string }>();
+  const { unidad, repaso } = useLocalSearchParams<{ unidad: string; repaso?: string }>();
   const { dosColumnas, esTablet: g } = useDistribucion();
   const c = useContenidoEstudiante();
   const [paso, setPaso] = useState(0);
@@ -55,6 +58,12 @@ function PantallaLeccion() {
   const visibles = sinAnimar ? total : Math.max(0, Math.min(dichas - espera, total));
   const apareciendo = visibles < total;
   const textoVoz = titulo ? `${titulo}. ${texto}` : texto;
+
+  // Llegar al cierre cuenta como lección vista.
+  const estudianteId = c.listo ? c.estudiante.id : null;
+  useEffect(() => {
+    if (esCierre && leccion && estudianteId) marcarLeccionVista(estudianteId, unidad);
+  }, [esCierre, leccion, estudianteId, unidad]);
 
   useEffect(() => {
     let activa = true;
@@ -93,8 +102,14 @@ function PantallaLeccion() {
     setPaso(nuevo);
     setDichas(0);
   };
-  // Reemplaza la lección: al volver del ejercicio se llega al inicio.
-  const practicar = () => router.replace({ pathname: '/ejercicio', params: { unidad } });
+  // Reemplaza la lección: al volver del ejercicio se llega al inicio. En un repaso, los
+  // ejercicios ya están abiertos debajo: basta con volver.
+  const practicar = () =>
+    repaso ? router.back() : router.replace({ pathname: '/ejercicio', params: { unidad } });
+  const saltar = () => {
+    marcarLeccionVista(c.estudiante.id, unidad);
+    practicar();
+  };
 
   if (!leccion) {
     return (
@@ -148,7 +163,7 @@ function PantallaLeccion() {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Saltar la lección e ir a los ejercicios"
-            onPress={practicar}
+            onPress={saltar}
             className={`rounded-full border-[1.5px] border-nueva-borde bg-white active:bg-fondo ${
               g ? 'px-5 py-3' : 'px-3.5 py-2.5'
             }`}

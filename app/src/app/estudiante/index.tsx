@@ -9,6 +9,7 @@ import { Octavio } from '@/components/Octavio';
 import { SugerenciaOctavio } from '@/components/SugerenciaOctavio';
 import { TarjetaUnidad } from '@/components/TarjetaUnidad';
 import { useDistribucion } from '@/hooks/useDistribucion';
+import { leccionVista } from '@/sesion/leccionesVistas';
 import { useSesion } from '@/sesion/SesionContext';
 import { useConsulta } from '@/sesion/useConsulta';
 
@@ -45,13 +46,16 @@ export default function HomeEstudiante() {
   const anteriores = unidades.data.filter((u) => u.curso < estudiante.curso);
   const sugerida = unidades.data.find((u) => u.sugerida);
 
-  // La sugerencia va directo a practicar; una unidad abre primero su lección.
+  // La sugerencia va directo a practicar. Una unidad abre su lección solo la primera vez; después
+  // va a los ejercicios, desde donde se puede volver a ver la lección.
   const practicar = (u: UnidadEstudiante) =>
     u.conEjercicios
       ? router.push({ pathname: '/ejercicio', params: { unidad: u.id } })
       : abrirUnidad(u);
-  const abrirUnidad = (u: UnidadEstudiante) =>
-    router.push({ pathname: '/leccion', params: { unidad: u.id } });
+  const abrirUnidad = async (u: UnidadEstudiante) => {
+    const yaVista = u.conEjercicios && (await leccionVista(estudiante.id, u.id));
+    router.push({ pathname: yaVista ? '/ejercicio' : '/leccion', params: { unidad: u.id } });
+  };
 
   const encabezado = (
     <View className="flex-row items-center gap-2.5">

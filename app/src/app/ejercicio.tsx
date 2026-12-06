@@ -37,6 +37,9 @@ function PantallaEjercicio() {
   const token = sesion!.token;
   const clienteConsultas = useQueryClient();
   const perfil = useConsulta('perfil-estudiante', api.perfilEstudiante);
+  // Para ofrecer volver a ver la lección de la unidad (RF-D9), si tiene una.
+  const lecciones = useConsulta('lecciones', api.lecciones);
+  const tieneLeccion = lecciones.data?.some((l) => l.unidadId === unidad) ?? false;
 
   const [ejercicio, setEjercicio] = useState<EjercicioServido | null>(null);
   const [estado, setEstado] = useState<Estado>('cargando');
@@ -295,6 +298,18 @@ function PantallaEjercicio() {
               🔥 {seguidas} {seguidas === 1 ? 'seguida' : 'seguidas'}
             </Text>
           </View>
+        )}
+        {tieneLeccion && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Volver a ver la lección de esta unidad"
+            onPress={() => router.push({ pathname: '/leccion', params: { unidad, repaso: '1' } })}
+            className="ml-auto rounded-full border-[1.5px] border-nueva-borde bg-white px-3 py-1 active:bg-fondo"
+          >
+            <Text className={`font-nunito-extrabold text-primario ${g ? 'text-base' : 'text-sm'}`}>
+              📖 Ver lección
+            </Text>
+          </Pressable>
         )}
       </View>
     </View>
