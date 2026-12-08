@@ -1,6 +1,6 @@
 """Plantillas de prompts versionadas fuera del código (RNF-M1; estrategia_llm.md §6).
 
-Cada archivo de /prompts declara su versión en el comentario inicial ("version: retro-v1").
+Cada archivo de /prompts declara su versión en el comentario inicial ("version: retro-v2").
 Esa versión se guarda en cada llamada (llamada_llm.version_prompt) para comparar la calidad
 entre versiones durante la calibración (tarea 58).
 """

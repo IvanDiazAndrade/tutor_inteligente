@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { api, ErrorApi } from '@/api/cliente';
@@ -13,9 +14,9 @@ import { useSesion } from '@/sesion/SesionContext';
 const LARGO_MINIMO = 8;
 
 // Registro del apoderado, titular de la cuenta (CU-9, RF-A1). Tras crear la cuenta entra
-// directamente y pasa a crear el perfil del estudiante.
+// directamente y pasa a crear el perfil del primer estudiante.
 export default function RegistroApoderado() {
-  const { iniciar, recordarPerfil } = useSesion();
+  const sesion = useSesion();
   const [correo, setCorreo] = useState('');
   const [contrasena, setContrasena] = useState('');
   const [repetida, setRepetida] = useState('');
@@ -40,7 +41,7 @@ export default function RegistroApoderado() {
     try {
       await api.registrarApoderado(correo.trim(), contrasena);
       const { token } = await api.ingresarApoderado(correo.trim(), contrasena);
-      await entrarComoApoderado(token, iniciar, recordarPerfil);
+      await entrarComoApoderado(token, correo.trim(), sesion);
     } catch (e) {
       setAviso(e instanceof ErrorApi ? e.message : 'Algo salió mal. Intenta otra vez.');
     } finally {
@@ -50,7 +51,7 @@ export default function RegistroApoderado() {
 
   return (
     <SafeAreaView className="flex-1 bg-fondo">
-      <KeyboardAvoidingView behavior="height" className="flex-1">
+      <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
         <ScrollView
           contentContainerClassName="grow justify-center p-4"
           keyboardShouldPersistTaps="handled"

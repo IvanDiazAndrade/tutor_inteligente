@@ -6,11 +6,16 @@ import { useSesion } from '@/sesion/SesionContext';
 
 // Consulta autenticada: pasa el token de la sesión y, si el servidor responde 401 (token
 // vencido o inválido), cierra la sesión para que la app vuelva a la pantalla de acceso.
-export function useConsulta<T>(clave: string, consulta: (token: string) => Promise<T>) {
+// `extra` distingue consultas de la misma clave (p. ej. el panel de cada estudiante).
+export function useConsulta<T>(
+  clave: string,
+  consulta: (token: string) => Promise<T>,
+  ...extra: string[]
+) {
   const { sesion, cerrar } = useSesion();
   const token = sesion?.token ?? null;
   const resultado = useQuery({
-    queryKey: [clave, token],
+    queryKey: [clave, token, ...extra],
     queryFn: () => consulta(token!),
     enabled: token !== null,
     retry: (intentos, error) =>

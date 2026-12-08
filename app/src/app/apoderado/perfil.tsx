@@ -1,23 +1,39 @@
-import { router } from 'expo-router';
+import { useQueryClient } from '@tanstack/react-query';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Pressable, ScrollView, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { api, ErrorApi } from '@/api/cliente';
+import { api, ErrorApi, type PerfilEstudiante } from '@/api/cliente';
 import { BotonPrimario } from '@/components/BotonPrimario';
 import { CampoTexto } from '@/components/CampoTexto';
+import { EstadoConsulta } from '@/components/EstadoConsulta';
 import { Octavio } from '@/components/Octavio';
 import { Protegida } from '@/sesion/Protegida';
 import { useSesion } from '@/sesion/SesionContext';
+import { useConsulta } from '@/sesion/useConsulta';
 
 const CURSOS = [4, 5, 6] as const;
 
-// Crear el perfil del estudiante (CU-9; RF-A1, A3, A5): solo alias, curso y un PIN corto.
-// No se piden nombre completo, RUT, colegio ni fecha de nacimiento (RNF-S2).
-function CrearPerfil() {
-  const { sesion, recordarPerfil } = useSesion();
-  const [alias, setAlias] = useState('');
-  const [curso, setCurso] = useState<number | null>(null);
+// Crear o editar el perfil de un estudiante (CU-9; RF-A1, A3, A4, A5): solo alias, curso y un
+// PIN corto propio de cada estudiante (hasta 3 por cuenta). No se piden nombre completo, RUT, colegio ni fecha de nacimiento (RNF-S2).
+// Al editar, el PIN vacío se mantiene, y cambiar de curso conserva el historial (RF-A4). También
+// se puede borrar el perfil con todo su historial, previa confirmación (RF-A6).
+function FormularioPerfil({
+  existente,
+  puedeVolver,
+  alAcceso,
+}: {
+  existente: PerfilEstudiante | null;
+  puedeVolver: boolean; // ya hay otros estudiantes: se puede volver al panel sin guardar
+  alAcceso: boolean; // se llegó desde "+ Agregar estudiante" en el acceso: se vuelve ahí
+}) {
+  const { sesion, perfiles, recordarPerfil, recordarPerfiles } = useSesion();
+  const consultas = useQueryClient();
+  const editando = existente !== null;
+  const [alias, setAlias] = useState(existente?.alias ?? '');
+  const [curso, setCurso] = useState<number | null>(existente?.curso ?? null);
   const [pin, setPin] = useState('');
   const [pinRepetido, setPinRepetido] = useState('');
   const [aviso, setAviso] = useState('');
@@ -28,14 +44,25 @@ function CrearPerfil() {
   const crear = async () => {
     if (alias.trim().length === 0) return setAviso('Escribe cómo quiere que lo llamen.');
     if (curso === null) return setAviso('Elige el curso.');
-    if (pin.length !== 4) return setAviso('El PIN debe tener 4 números.');
-    if (pin !== pinRepetido) return setAviso('Los PIN no coinciden.');
+    const cambiaPin = !editando || pin.length > 0 || pinRepetido.length > 0;
+    if (cambiaPin && pin.length !== 4) return setAviso('El PIN debe tener 4 números.');
+    if (cambiaPin && pin !== pinRepetido) return setAviso('Los PIN no coinciden.');
     setAviso('');
     setEnviando(true);
     try {
-      const perfil = await api.crearEstudiante(sesion!.token, { alias: alias.trim(), curso, pin });
+      const datos = { alias: alias.trim(), curso, ...(cambiaPin ? { pin } : {}) };
+      const perfil = existente
+        ? await api.editarEstudiante(sesion!.token, existente.id, datos)
+        : await api.crearEstudiante(sesion!.token, { ...datos, pin });
       await recordarPerfil({ id: perfil.id, alias: perfil.alias, curso: perfil.curso });
-      router.replace('/apoderado');
+      await consultas.invalidateQueries({ queryKey: ['panel-apoderado'] });
+      await consultas.invalidateQueries({ queryKey: ['estudiantes-del-apoderado'] });
+      // El primer estudiante de una cuenta nueva, y los que se agregan desde el acceso, llevan a
+      // la pantalla de acceso, donde ya aparece su perfil; los demás vuelven al panel con ese
+      // estudiante elegido.
+      if (puedeVolver && !alAcceso)
+        router.replace({ pathname: '/apoderado', params: { estudiante: perfil.id } });
+      else router.replace('/');
     } catch (e) {
       setAviso(e instanceof ErrorApi ? e.message : 'Algo salió mal. Intenta otra vez.');
     } finally {
@@ -43,9 +70,38 @@ function CrearPerfil() {
     }
   };
 
+  const borrar = () => {
+    if (!existente) return;
+    Alert.alert(
+      `¿Borrar el perfil de ${existente.alias}?`,
+      'Se borrará todo su avance y sus logros. Esto no se puede deshacer.',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Borrar',
+          style: 'destructive',
+          onPress: async () => {
+            setAviso('');
+            setEnviando(true);
+            try {
+              await api.borrarEstudiante(sesion!.token, existente.id);
+              await recordarPerfiles(perfiles.filter((p) => p.id !== existente.id));
+              await consultas.invalidateQueries({ queryKey: ['estudiantes-del-apoderado'] });
+              consultas.removeQueries({ queryKey: ['panel-apoderado'] });
+              router.replace('/apoderado');
+            } catch (e) {
+              setAviso(e instanceof ErrorApi ? e.message : 'Algo salió mal. Intenta otra vez.');
+              setEnviando(false);
+            }
+          },
+        },
+      ],
+    );
+  };
+
   return (
     <SafeAreaView className="flex-1 bg-fondo">
-      <KeyboardAvoidingView behavior="height" className="flex-1">
+      <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
         <ScrollView
           contentContainerClassName="grow justify-center p-4"
           keyboardShouldPersistTaps="handled"
@@ -54,11 +110,13 @@ function CrearPerfil() {
             <View className="flex-row items-center gap-3">
               <Octavio tamano={56} conVarita />
               <Text className="flex-1 font-nunito-black text-lg text-tinta">
-                Perfil del estudiante
+                {existente ? `Editar perfil de ${existente.alias}` : 'Nuevo estudiante'}
               </Text>
             </View>
             <Text className="font-nunito-bold text-sm text-apagado-oscuro">
-              Solo pedimos un apodo y el curso. Con el PIN, el estudiante entra sin correo.
+              {editando
+                ? 'Si cambia de curso, su avance se conserva. Deja el PIN en blanco para no cambiarlo.'
+                : 'Solo pedimos un apodo y el curso. Con el PIN, el estudiante entra sin correo.'}
             </Text>
             <CampoTexto
               placeholder="Apodo (por ejemplo, Vale)"
@@ -89,14 +147,14 @@ function CrearPerfil() {
               ))}
             </View>
             <CampoTexto
-              placeholder="PIN de 4 números"
+              placeholder={editando ? 'PIN nuevo (opcional)' : 'PIN de 4 números'}
               value={pin}
               onChangeText={(v) => setPin(soloDigitos(v))}
               keyboardType="number-pad"
               secureTextEntry
             />
             <CampoTexto
-              placeholder="Repite el PIN"
+              placeholder={editando ? 'Repite el PIN nuevo' : 'Repite el PIN'}
               value={pinRepetido}
               onChangeText={(v) => setPinRepetido(soloDigitos(v))}
               keyboardType="number-pad"
@@ -108,11 +166,35 @@ function CrearPerfil() {
             )}
             <View className="mt-1">
               <BotonPrimario
-                titulo={enviando ? 'Creando…' : 'Crear perfil'}
+                titulo={enviando ? 'Guardando…' : editando ? 'Guardar cambios' : 'Crear perfil'}
                 onPress={crear}
                 deshabilitado={enviando}
               />
             </View>
+            {puedeVolver && (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => router.replace(alAcceso ? '/' : '/apoderado')}
+                className="items-center py-2"
+              >
+                <Text className="font-nunito-extrabold text-[13px] text-primario-claro underline">
+                  Volver sin guardar
+                </Text>
+              </Pressable>
+            )}
+            {existente && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityHint="Borra el perfil y todo su avance. Pide confirmación."
+                onPress={borrar}
+                disabled={enviando}
+                className="mt-2 items-center rounded-2xl border-[1.5px] border-red-300 py-3"
+              >
+                <Text className="font-nunito-extrabold text-sm text-red-700">
+                  Borrar perfil de {existente.alias}
+                </Text>
+              </Pressable>
+            )}
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -120,10 +202,35 @@ function CrearPerfil() {
   );
 }
 
+// Con ?id= se edita ese estudiante; sin él, se crea uno nuevo. Con ?volver=acceso se vuelve a
+// la pantalla de acceso en vez del panel.
+function CargarPerfil() {
+  const { id, volver } = useLocalSearchParams<{ id?: string; volver?: string }>();
+  const consulta = useConsulta('estudiantes-del-apoderado', api.estudiantesDelApoderado);
+  if (consulta.isPending) return <EstadoConsulta texto="Cargando el perfil…" esTablet={false} />;
+  if (consulta.isError) {
+    return (
+      <EstadoConsulta
+        texto={consulta.error.message}
+        esTablet={false}
+        onReintentar={() => consulta.refetch()}
+      />
+    );
+  }
+  const existente = (id && consulta.data.find((e) => e.id === id)) || null;
+  return (
+    <FormularioPerfil
+      existente={existente}
+      puedeVolver={consulta.data.length > 0}
+      alAcceso={volver === 'acceso'}
+    />
+  );
+}
+
 export default function PantallaPerfil() {
   return (
     <Protegida rol="apoderado">
-      <CrearPerfil />
+      <CargarPerfil />
     </Protegida>
   );
 }

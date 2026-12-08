@@ -96,6 +96,48 @@ class UnidadEstudiante(Esquema):
     estrellas: int = Field(ge=0, le=3)
     etiqueta: Literal["dominada", "repasar", "nueva"] | None
     sugerida: bool
+    con_ejercicios: bool  # False si todavía no hay ejercicios activos para practicarla
+
+
+class ParteLeccion(Esquema):
+    titulo: str
+    explicacion: str
+    practica: str
+
+
+class LeccionEstudiante(Esquema):
+    """Lección breve de una unidad (RF-D9). numero = orden de la unidad dentro de su curso."""
+
+    unidad_id: str
+    curso: int
+    numero: int
+    titulo: str
+    resumen: str
+    partes: list[ParteLeccion]
+
+
+class LogroUnidad(Esquema):
+    """Una unidad iniciada, como la ve el estudiante en "Mis logros" (CU-6)."""
+
+    id: str
+    curso: int
+    descripcion: str
+    estrellas: int = Field(ge=1, le=3)
+    nivel: int = Field(ge=1, le=3)
+    insignia: bool  # la unidad está dominada (CU-5)
+
+
+class ProgresoEstudiante(Esquema):
+    """Solo progreso personal: sin rankings ni comparación con otros (RF-G3, G4)."""
+
+    alias: str
+    puntos_total: int
+    puntos_semana: int
+    mejor_semana_anterior: int  # la marca personal a superar (0 si es la primera semana)
+    ejercicios_resueltos: int
+    insignias: int
+    mensaje: str
+    unidades: list[LogroUnidad]
 
 
 class SesionPractica(Esquema):
@@ -117,6 +159,11 @@ class EjercicioParaEstudiante(Esquema):
     enunciado: str
     representacion: dict | None
     formato_respuesta: Literal["numerico", "fraccion", "ordenar", "comparar"]
+    # Ordenar: los valores en el orden en que se muestran (desordenados). Comparar: los dos
+    # valores, izquierdo y derecho. Nunca traen la respuesta.
+    valores: list[str] | None = None
+    # Fracción: la app muestra además una casilla para la parte entera (número mixto).
+    entrada_mixta: bool = False
     pistas_restantes: int
 
 
@@ -132,6 +179,7 @@ class RespuestaTutor(Esquema):
     pistas_restantes: int
     ofrece_resolver_juntos: bool
     cambio_nivel: Literal["sube", "baja"] | None
+    insignia: str | None = None  # la unidad que se acaba de dominar (CU-5)
     degradado: bool  # True mientras el tutor responda con mensajes locales (sin LLM)
 
 
@@ -144,3 +192,31 @@ class PistaTutor(Esquema):
 class ExplicacionGuiada(Esquema):
     pasos: list[str]
     analogo: EjercicioParaEstudiante | None
+
+
+# Panel del apoderado (F4) ------------------------------------------------------------------
+
+
+class ResumenSemana(Esquema):
+    ejercicios: int  # ejercicios distintos que respondió
+    respuestas: int
+    correctas: int
+    minutos_por_dia: list[int] = Field(min_length=7, max_length=7)  # lunes a domingo
+
+
+class MedidorUnidad(Esquema):
+    unidad_id: str
+    descripcion: str  # descripción ciudadana del OA (RF-DA2)
+    indice: float
+    banda: Literal["Empezando", "Practicando", "Dominado"]
+    comentario: str
+    necesita_apoyo: bool  # unidad con más errores o pistas (RF-DA3)
+
+
+class PanelApoderado(Esquema):
+    alias: str
+    curso: int
+    esta_semana: ResumenSemana
+    semana_pasada: ResumenSemana
+    medidores: list[MedidorUnidad]
+    sugerencia: str | None

@@ -22,6 +22,24 @@ La unidad mínima del dominio es el **OA completo** (RF-D1): 24 unidades para el
 
 Agregar el Anillo 2 (RF-D8) es insertar filas: razón y porcentaje (6B-OA3/OA4) entran con plantillas nuevas pero sin cambio de esquema.
 
+### 1.1 Lecciones por unidad (RF-D9, agregado 2-nov-2026)
+
+Cada unidad tiene una **lección breve** que el estudiante ve antes de practicar. Se agregó a partir de la revisión de uso del prototipo: el estudiante llegaba a los ejercicios sin una explicación previa del tema.
+
+| Campo | Contenido |
+|---|---|
+| `unidad_id` | la unidad del catálogo (una lección por unidad) |
+| `titulo` | nombre corto para el niño (ej. "Sumar y restar fracciones") |
+| `resumen` | 1–2 líneas sobre de qué trata la lección |
+| `partes` | 2 a 4 subtemas. Cada parte tiene `titulo`, `explicacion` (lo básico con un ejemplo, a nivel de lectura de 4° básico) y `practica` (qué se ejercita en esa parte) |
+| `revisado_por` | nombre de quien la revisó; `null` mientras sea borrador |
+
+- **Origen:** las partes salen de los subtemas del resumen de cada OA en el catálogo (por ejemplo, 4B-OA1: leer y escribir, valor posicional, componer y descomponer, comparar y ordenar).
+- **Presentación:** Octavio muestra una parte a la vez en su globo y la lee en voz alta con la voz del dispositivo (`expo-speech`, sin costo ni internet); al terminar invita a practicar. La app adapta la lectura de los números (4.205, 0,5, 3/4, 24 : 6) para que la voz los diga bien.
+- **Almacenamiento:** son datos estáticos en `backend/datos/lecciones_anillo1.yaml`, iguales para todos los estudiantes, así que no van a la base de datos. Cambiar un texto es editar el archivo (RNF-M2).
+- **Sin LLM:** las lecciones no se generan en línea; se escriben y revisan una vez.
+- **Revisión:** igual que el gold standard (§7), el equipo revisa cada lección (exactitud de los ejemplos, vocabulario de los textos escolares, nivel de lectura) y anota su nombre en `revisado_por`. El borrador inicial (24 lecciones) está pendiente de esa revisión.
+
 ---
 
 ## 2. Esquema del ejercicio
@@ -70,7 +88,7 @@ Notas de diseño:
 - **`estado`** sigue el ciclo de AD-3: `borrador → verificado → activo | descartado` (+ `retirado` para sacar de rotación sin borrar historial de intentos).
 - **`solucionReferencia`** y **`respuestaFinal` nunca viajan al cliente** (RF-D3, AD-1); alimentan al corrector y a los prompts de retroalimentación/pistas.
 - **`erroresComunes`** se usa **solo para diagnóstico y retroalimentación** (RF-P2): si la respuesta incorrecta coincide con un patrón, el prompt de retroalimentación recibe la causa probable. Sin selección múltiple, no se usan como distractores. En plantillas paramétricas los patrones son fórmulas (ej. para a/d + b/d: el patrón "(a+b)/2d" detecta la suma de denominadores para cualquier valor de los parámetros).
-- **`pistas[3]`** se generan y verifican **junto con el ejercicio** (decisión de la tarea 24): pista 1 = estrategia, 2 = primer paso, 3 = a un paso del final. Pasan el pipeline y el filtro de no revelación en frío; en operación normal el LLM puede reformularlas según el estudiante, y en degradación (F6) se sirven tal cual — las pistas funcionan aunque OpenAI no responda.
+- **`pistas[3]`** se generan y verifican **junto con el ejercicio** (decisión de la tarea 24): pista 1 = estrategia, 2 = primer paso, 3 = a un paso del final. Pasan el pipeline y el filtro de no revelación en frío; en operación normal el LLM puede reformularlas según el estudiante, y en degradación (F6) se sirven tal cual — las pistas funcionan aunque OpenAI no responda. *(Actualización 23-nov-2026: en suma, resta, multiplicación y división, la pista puede llevar después de su frase la operación escrita con caracteres —reservas y canjes arriba, o la división como se escribe en Chile—, que la app muestra con letra de ancho fijo. Cada pista resuelve más columnas sin mostrar nunca el resultado completo, y el LLM solo reformula la frase: el bloque se agrega tal cual. Ver `backend/tutor/dominio/columnas.py`.)*
 - **`representacion`** es opcional y **paramétrica, no una imagen**: guarda tipo + parámetros y el cliente la dibuja como SVG (§6). Así el LLM nunca genera gráficos, solo puede *pedirlos* indicando parámetros que la capa 2 valida.
 - **`metadatos.versionPrompt`** permite auditar qué versión de la plantilla de generación produjo cada ejercicio (RNF-M1) y correlacionar calidad por versión.
 
@@ -181,6 +199,8 @@ Tres tipos de figura, **generadas por código como SVG desde parámetros** (RF-D
 | `recta-numerica` | rango [min, max], marcas, punto(s) a ubicar o ubicados | 4B-OA1, 4B-OA8, 5B-OA11, 6B-OA5 |
 | `cuadricula-decimal` | cuadrícula 10×10, celdas pintadas (décimos/centésimos) | 5B-OA10 |
 
+Implementados en la app: `fraccion-circulo` (4B-OA8, 4B-OA9), `recta-numerica` (4B-OA8; parámetros `minimo`, `maximo`, `divisiones` y `punto`) y `cuadricula-decimal` (5B-OA10; parámetro `pintadas`); `fraccion-barra` todavía no.
+
 El LLM nunca produce SVG: si un ejercicio verbal quiere apoyo pictórico, emite `representacion` con tipo y parámetros, y la capa 2 valida que los parámetros sean coherentes con el enunciado (mismo denominador, mismo rango).
 
 ---
@@ -223,6 +243,7 @@ Los ejercicios **paramétricos omiten las capas 1–4 por ejercicio**: la revisi
 | RF-D6 (verificación reforzada en fracciones) | §8 capa 1 (doble pasada) |
 | RF-D7 (formatos de respuesta) | §3 |
 | RF-D8 (extensión Anillo 2) | §1 |
+| RF-D9 (lecciones breves por unidad) | §1.1 |
 | RNF-P1, P3 (corrección ≥95%, contenido curricular) | §7 y §8 |
 | RNF-C1 (costo) | §5 (71% del banco sin costo de API) |
 

@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from tutor import mensajes
 from tutor.config import get_settings
+from tutor.dominio.columnas import con_bloque, separar_bloque
 from tutor.dominio.corrector import corregir
 from tutor.esquemas import (
     EjercicioParaEstudiante,
@@ -21,6 +22,7 @@ from tutor.esquemas import (
     PistaTutor,
     RespuestaTutor,
 )
+from tutor.gamificacion import puntos_por
 from tutor.llm.adaptador import AdaptadorLLM, ContextoEjercicio, ContextoError, ContextoPista
 from tutor.modelos import (
     DominioOA,
@@ -46,12 +48,6 @@ class SinEjercicios(Exception):
 
 class NoPermitido(Exception):
     """La acción no corresponde al estado del ejercicio (p. ej., ya resuelto)."""
-
-
-def puntos_por(nivel: int, pistas: int) -> int:
-    """Puntos provisorios (RF-G1): 10 por nivel, con el mismo descuento por pista que el índice
-    (−15 % por pista, piso 40 %). La fórmula definitiva se fija con la gamificación (tarea 64)."""
-    return round(10 * nivel * max(0.4, 1 - 0.15 * pistas))
 
 
 # LLM: contexto y filtros --------------------------------------------------------------------
@@ -160,6 +156,8 @@ def _para_estudiante(servido: EjercicioServido, ejercicio: Ejercicio, unidad: Un
         enunciado=ejercicio.enunciado,
         representacion=ejercicio.representacion,
         formato_respuesta=ejercicio.formato_respuesta,
+        valores=ejercicio.regla_validacion.get("valores"),
+        entrada_mixta=ejercicio.regla_validacion.get("numeroMixto", False),
         pistas_restantes=get_settings().max_pistas - servido.pistas_usadas,
     )
 
@@ -237,6 +235,7 @@ def responder(
 
     ahora = datetime.now(UTC)
     correcta = resultado.estado == "correcta"
+    insignia = None
     puntos = puntos_por(servido.nivel, servido.pistas_usadas) if correcta else 0
     sesion.add(
         Intento(
@@ -253,6 +252,7 @@ def responder(
 
     # Motor adaptativo: índice, racha y nivel de la unidad (modelo_estudiante.md §2-3).
     dominio = _dominio(sesion, estudiante, ejercicio.unidad_id)
+    dominada_antes = dominio.intentos_en_unidad > 0 and banda(dominio.indice) == "Dominado"
     estado, cambio = registrar_intento(
         EstadoMotor(
             dominio.indice,
@@ -279,6 +279,10 @@ def responder(
         practica = sesion.get(Sesion, servido.sesion_id)
         practica.puntaje_obtenido += puntos
         mensaje = mensajes.refuerzo(estado.racha, cambio == "sube")
+        if not dominada_antes and banda(estado.indice) == "Dominado":
+            # La unidad llega a 3 estrellas: insignia (CU-5). Se avisa una vez, al ganarla.
+            insignia = sesion.get(Unidad, ejercicio.unidad_id).descripcion_ciudadana
+            mensaje += " ¡Ganaste la insignia de esta unidad!"
         if resultado.forma_distinta:
             mensaje += " " + mensajes.forma_canonica(ejercicio.respuesta_final)
         mensaje += f" Ganaste {puntos} puntos."
@@ -298,13 +302,16 @@ def responder(
                 sesion,
                 servido,
                 "generarRetroalimentacion",
-                lambda t: mensajes.revela(t, ejercicio.respuesta_final),
+                lambda t: mensajes.revela(t, ejercicio.respuesta_final, ejercicio.enunciado),
             )
             mensaje = adaptador.retroalimentacion(sesion, ctx, servido.sesion_id, aceptable)
         degradado = mensaje is None
         if mensaje is None:
             mensaje = mensajes.error_local(
-                resultado.error_comun, ejercicio.solucion_referencia, ejercicio.respuesta_final
+                resultado.error_comun,
+                ejercicio.solucion_referencia,
+                ejercicio.respuesta_final,
+                ejercicio.enunciado,
             )
         mensaje = mensajes.personalizar(mensaje, estudiante.alias)
     sesion.commit()
@@ -317,6 +324,7 @@ def responder(
             not correcta and servido.fallos >= ajustes.fallos_para_resolver_juntos
         ),
         cambio_nivel=cambio,
+        insignia=insignia,
         degradado=degradado,
     )
 
@@ -334,15 +342,18 @@ def _pista_llm(
     simplificar: bool,
 ) -> str | None:
     """Reformula la pista `numero` del banco. Sin números nuevos (no adelanta pasos) y sin
-    revelar la respuesta; si no pasa, None y se usa la pista del banco."""
+    revelar la respuesta; si no pasa, None y se usa la pista del banco. Si la pista trae una
+    operación en columnas, el LLM solo reformula la frase y el bloque se agrega tal cual, para
+    que no se desalinee."""
     if not _habilitado(adaptador):
         return None
-    vistas = ejercicio.pistas[:numero]
+    vistas = [separar_bloque(p)[0] for p in ejercicio.pistas[:numero]]
+    bloque = separar_bloque(ejercicio.pistas[numero - 1])[1]
     ctx = ContextoPista(
         **_contexto(sesion, estudiante, ejercicio),
-        pista=ejercicio.pistas[numero - 1],
+        pista=vistas[-1],
         numero=numero,
-        pistas_anteriores=list(vistas[:-1]),
+        pistas_anteriores=vistas[:-1],
         simplificar=simplificar,
     )
     permitido = " ".join([ejercicio.enunciado, *vistas])
@@ -351,10 +362,15 @@ def _pista_llm(
         servido,
         "generarPista",
         lambda t: (
-            mensajes.revela(t, ejercicio.respuesta_final) or mensajes.numeros_nuevos(t, permitido)
+            mensajes.revela(t, ejercicio.respuesta_final, ejercicio.enunciado)
+            or mensajes.numeros_nuevos(t, permitido)
         ),
     )
-    return adaptador.pista(sesion, ctx, servido.sesion_id, aceptable)
+    texto = adaptador.pista(sesion, ctx, servido.sesion_id, aceptable)
+    if texto is None or bloque is None:
+        return texto
+    # En una sola línea: el primer salto de línea separa la frase del bloque.
+    return con_bloque(" ".join(texto.split()), bloque)
 
 
 def pedir_pista(
@@ -372,7 +388,9 @@ def pedir_pista(
     numero = servido.pistas_usadas
     texto = _pista_llm(sesion, estudiante, servido, ejercicio, adaptador, numero, False)
     if texto is None:
-        texto = mensajes.sin_revelar(ejercicio.pistas[numero - 1], ejercicio.respuesta_final)
+        texto = mensajes.sin_revelar(
+            ejercicio.pistas[numero - 1], ejercicio.respuesta_final, ejercicio.enunciado
+        )
     texto = mensajes.personalizar(texto, estudiante.alias)
     sesion.commit()
     return PistaTutor(
@@ -395,7 +413,9 @@ def no_entiendo(
     numero = max(servido.pistas_usadas, 1)
     texto = _pista_llm(sesion, estudiante, servido, ejercicio, adaptador, numero, True)
     if texto is None:
-        texto = mensajes.reexplicacion_local(ejercicio.pistas, ejercicio.respuesta_final)
+        texto = mensajes.reexplicacion_local(
+            ejercicio.pistas, ejercicio.respuesta_final, ejercicio.enunciado
+        )
     sesion.commit()  # registros de llamada_llm y evento_filtro
     return mensajes.personalizar(texto, estudiante.alias)
 

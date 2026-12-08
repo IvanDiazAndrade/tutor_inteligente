@@ -111,7 +111,7 @@ classDiagram
         +str textoBloqueado
     }
 
-    Apoderado "1" --> "0..1" Estudiante : titular
+    Apoderado "1" --> "0..3" Estudiante : titular
     Estudiante "1" --> "*" Sesion
     Estudiante "1" --> "*" DominioOA
     DominioOA "*" --> "1" Unidad
@@ -150,6 +150,20 @@ classDiagram
     class CatalogoCurricular {
         +unidadesVisibles(estudiante) list~Unidad~
         +unidadSugerida(estudiante) Unidad
+        +lecciones(estudiante) list~Leccion~
+    }
+    class Leccion {
+        <<dato estático>>
+        +unidadId
+        +titulo
+        +resumen
+        +revisadoPor
+    }
+    class ParteLeccion {
+        <<dato estático>>
+        +titulo
+        +explicacion
+        +practica
     }
     class BancoEjercicios {
         +servir(estudiante, unidad, nivel) Ejercicio
@@ -245,6 +259,8 @@ classDiagram
     OrquestadorPedagogico ..> FiltroNoRevelacion
     OrquestadorPedagogico ..> PlantillasLocales
     CatalogoCurricular ..> MotorAdaptativo
+    CatalogoCurricular ..> Leccion
+    Leccion *-- "2..4" ParteLeccion
     ServicioDashboard ..> MotorAdaptativo
     ReposicionBanco ..> BancoEjercicios
     ReposicionBanco ..> GeneradorParametrico

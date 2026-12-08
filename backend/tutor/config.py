@@ -4,7 +4,7 @@ from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import SecretStr
+from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -12,6 +12,16 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
     database_url: str = "postgresql+psycopg://tutor:tutor@127.0.0.1:5432/tutor"
+
+    @field_validator("database_url")
+    @classmethod
+    def _con_psycopg(cls, url: str) -> str:
+        """Render entrega postgres:// o postgresql://; SQLAlchemy necesita el driver psycopg 3."""
+        for prefijo in ("postgres://", "postgresql://"):
+            if url.startswith(prefijo):
+                return "postgresql+psycopg://" + url.removeprefix(prefijo)
+        return url
+
     # En Render se define JWT_SECRET con un valor aleatorio largo; este es solo para desarrollo.
     jwt_secret: SecretStr = SecretStr("solo-para-desarrollo-no-usar-en-produccion-0123456789")
     # Vigencia de los tokens (RNF-S1: sesiones con expiración).
@@ -20,6 +30,8 @@ class Settings(BaseSettings):
     # PIN del estudiante: bloqueo temporal tras varios fallos (diagramas_secuencia.md §2).
     pin_max_fallos: int = 5
     pin_minutos_bloqueo: int = 5
+    # Estudiantes por cuenta (RF-A1, actualización 23-nov-2026: antes uno solo).
+    max_estudiantes: int = 3
     # Motor adaptativo (modelo_estudiante.md §1-4). En configuración y no en código: se
     # calibran en TT2 con datos sintéticos (§9).
     motor_alfa: Decimal = Decimal("0.3")
@@ -30,6 +42,11 @@ class Settings(BaseSettings):
     motor_racha_subir: int = 3
     motor_descuento_pista: Decimal = Decimal("0.15")
     motor_piso_con_pistas: Decimal = Decimal("0.4")
+    # Reposición automática del banco (F5): cada cuántos minutos; 0 = no se programa (en
+    # desarrollo y pruebas se repone a mano). En Render: 60.
+    reposicion_minutos: int = 0
+    # Panel del apoderado: semanas de lunes a domingo en hora de Chile.
+    zona_horaria: str = "America/Santiago"
     # Política de intentos (modelo_pedagogico.md §5; RF-P7).
     max_pistas: int = 3
     fallos_para_resolver_juntos: int = 3
@@ -37,7 +54,7 @@ class Settings(BaseSettings):
     # (modo degradado F6), así que la app se puede usar y probar sin clave.
     openai_api_key: SecretStr = SecretStr("")
     # Fijar aquí el snapshot exacto al configurar la cuenta (estrategia_llm.md §2).
-    llm_modelo: str = "gpt-5.4-nano"
+    llm_modelo: str = "gpt-5.4-nano-2026-03-17"
     llm_timeout_segundos: float = 8.0  # deja margen dentro del ≤ 10 s p90 de RNF-R1
     llm_reintentos: int = 2  # solo ante errores transitorios (timeout, 429, 5xx)
     llm_fallos_para_corte: int = 5  # circuit breaker: fallos seguidos antes de cortar

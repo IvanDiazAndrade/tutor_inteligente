@@ -4,10 +4,12 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { api, type UnidadEstudiante } from '@/api/cliente';
+import { EstadoConsulta } from '@/components/EstadoConsulta';
 import { Octavio } from '@/components/Octavio';
 import { SugerenciaOctavio } from '@/components/SugerenciaOctavio';
 import { TarjetaUnidad } from '@/components/TarjetaUnidad';
 import { useDistribucion } from '@/hooks/useDistribucion';
+import { leccionVista } from '@/sesion/leccionesVistas';
 import { useSesion } from '@/sesion/SesionContext';
 import { useConsulta } from '@/sesion/useConsulta';
 
@@ -24,11 +26,11 @@ export default function HomeEstudiante() {
   const unidades = useConsulta('unidades', api.unidades);
 
   if (perfil.isPending || unidades.isPending) {
-    return <Estado texto="Octavio está preparando tus unidades…" esTablet={esTablet} />;
+    return <EstadoConsulta texto="Octavio está preparando tus unidades…" esTablet={esTablet} />;
   }
   if (perfil.isError || unidades.isError) {
     return (
-      <Estado
+      <EstadoConsulta
         texto={(perfil.error ?? unidades.error)?.message ?? 'Algo salió mal.'}
         esTablet={esTablet}
         onReintentar={() => {
@@ -44,22 +46,30 @@ export default function HomeEstudiante() {
   const anteriores = unidades.data.filter((u) => u.curso < estudiante.curso);
   const sugerida = unidades.data.find((u) => u.sugerida);
 
+  // La sugerencia va directo a practicar. Una unidad abre su lección solo la primera vez; después
+  // va a los ejercicios, desde donde se puede volver a ver la lección.
   const practicar = (u: UnidadEstudiante) =>
-    router.push({ pathname: '/ejercicio', params: { unidad: u.id, nombre: u.descripcion } });
+    u.conEjercicios
+      ? router.push({ pathname: '/ejercicio', params: { unidad: u.id } })
+      : abrirUnidad(u);
+  const abrirUnidad = async (u: UnidadEstudiante) => {
+    const yaVista = u.conEjercicios && (await leccionVista(estudiante.id, u.id));
+    router.push({ pathname: yaVista ? '/ejercicio' : '/leccion', params: { unidad: u.id } });
+  };
 
   const encabezado = (
     <View className="flex-row items-center gap-2.5">
-      <Octavio tamano={esTablet ? 88 : 62} />
+      <Octavio tamano={esTablet ? 120 : 88} />
       <View className="flex-1">
-        <Text className={`font-nunito-black text-tinta ${esTablet ? 'text-3xl' : 'text-[22px]'}`}>
+        <Text className={`font-nunito-black text-tinta ${esTablet ? 'text-4xl' : 'text-[28px]'}`}>
           ¡Hola, {estudiante.alias}!
         </Text>
-        <Text className={`font-nunito-bold text-lila ${esTablet ? 'text-base' : 'text-xs'}`}>
+        <Text className={`font-nunito-bold text-lila ${esTablet ? 'text-xl' : 'text-base'}`}>
           ¿Practicamos un poco hoy?
         </Text>
       </View>
       <View className="rounded-full bg-white px-3 py-1.5">
-        <Text className={`font-nunito-black text-ambar ${esTablet ? 'text-base' : 'text-[13px]'}`}>
+        <Text className={`font-nunito-black text-ambar ${esTablet ? 'text-2xl' : 'text-lg'}`}>
           ⭐ {conPuntoDeMiles(estudiante.puntajeTotal)}
         </Text>
       </View>
@@ -72,19 +82,19 @@ export default function HomeEstudiante() {
       etiqueta={sugerida.etiqueta === 'repasar' ? 'repasar' : undefined}
       onPracticar={() => practicar(sugerida)}
       grande={esTablet}
-      apilada={dosColumnas && !esTablet}
+      apilada={!esTablet}
     />
   );
 
   const listaUnidades = (lista: UnidadEstudiante[]) => (
-    <View className={esTablet ? 'flex-row flex-wrap gap-3' : 'gap-2.5'}>
+    <View className={esTablet ? 'flex-row flex-wrap gap-3' : 'gap-3.5'}>
       {lista.map((u) => (
         <View key={u.id} className={esTablet ? 'w-[48.5%]' : ''}>
           <TarjetaUnidad
             nombre={u.descripcion}
             estrellas={u.estrellas}
-            etiqueta={u.etiqueta ?? undefined}
-            onPress={() => practicar(u)}
+            etiqueta={u.conEjercicios ? (u.etiqueta ?? undefined) : 'pronto'}
+            onPress={() => abrirUnidad(u)}
             grande={esTablet}
           />
         </View>
@@ -95,7 +105,7 @@ export default function HomeEstudiante() {
   const tituloSeccion = (texto: string) => (
     <Text
       className={`px-1 font-nunito-black uppercase tracking-wide text-seccion ${
-        esTablet ? 'text-base' : 'text-[13px]'
+        esTablet ? 'text-xl' : 'text-base'
       }`}
     >
       {texto}
@@ -106,7 +116,7 @@ export default function HomeEstudiante() {
     <Pressable accessibilityRole="link" onPress={onPress} className="items-center py-2">
       <Text
         className={`font-nunito-extrabold text-primario-claro underline ${
-          esTablet ? 'text-base' : 'text-[13px]'
+          esTablet ? 'text-xl' : 'text-base'
         }`}
       >
         {texto}
@@ -162,36 +172,6 @@ export default function HomeEstudiante() {
           {mapa}
           {salir}
         </ScrollView>
-      )}
-    </SafeAreaView>
-  );
-}
-
-// Carga o error, con Octavio y un botón para reintentar.
-function Estado({
-  texto,
-  esTablet,
-  onReintentar,
-}: {
-  texto: string;
-  esTablet: boolean;
-  onReintentar?: () => void;
-}) {
-  return (
-    <SafeAreaView className="flex-1 items-center justify-center gap-4 bg-panel p-6">
-      <Octavio tamano={esTablet ? 120 : 88} conVarita />
-      <Text
-        className={`text-center font-nunito-bold text-apagado-oscuro ${esTablet ? 'text-lg' : 'text-base'}`}
-      >
-        {texto}
-      </Text>
-      {onReintentar && (
-        <Pressable
-          onPress={onReintentar}
-          className="rounded-full bg-primario px-6 py-3 active:bg-primario-oscuro"
-        >
-          <Text className="font-nunito-black text-white">Reintentar</Text>
-        </Pressable>
       )}
     </SafeAreaView>
   );

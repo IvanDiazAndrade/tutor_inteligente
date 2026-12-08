@@ -6,7 +6,9 @@ import type { components } from '@/api/esquema';
 export type Esquemas = components['schemas'];
 export type PerfilEstudiante = Esquemas['PerfilEstudiante'];
 export type UnidadEstudiante = Esquemas['UnidadEstudiante'];
+export type LeccionEstudiante = Esquemas['LeccionEstudiante'];
 export type Token = Esquemas['Token'];
+export type PanelApoderado = Esquemas['PanelApoderado'];
 
 export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'http://10.0.2.2:8000';
 
@@ -24,7 +26,11 @@ export class ErrorApi extends Error {
 
 type Opciones = { cuerpo?: unknown; token?: string | null };
 
-async function pedir<T>(metodo: 'GET' | 'POST' | 'PATCH', ruta: string, op: Opciones = {}) {
+async function pedir<T>(
+  metodo: 'GET' | 'POST' | 'PATCH' | 'DELETE',
+  ruta: string,
+  op: Opciones = {},
+) {
   const controlador = new AbortController();
   const temporizador = setTimeout(() => controlador.abort(), TIEMPO_MAXIMO_MS);
   let respuesta: Response;
@@ -54,6 +60,7 @@ async function pedir<T>(metodo: 'GET' | 'POST' | 'PATCH', ruta: string, op: Opci
     } catch {}
     throw new ErrorApi(respuesta.status, mensaje);
   }
+  if (respuesta.status === 204) return undefined as T; // sin cuerpo (p. ej., al borrar)
   return (await respuesta.json()) as T;
 }
 
@@ -71,14 +78,26 @@ export const api = {
   ingresarEstudiante: (estudianteId: string, pin: string) =>
     pedir<Token>('POST', '/auth/estudiante/login', { cuerpo: { estudianteId, pin } }),
 
-  estudianteDelApoderado: (token: string) =>
-    pedir<PerfilEstudiante>('GET', '/apoderado/estudiante', { token }),
+  // Hasta 3 estudiantes por cuenta (RF-A1), cada uno con su PIN.
+  estudiantesDelApoderado: (token: string) =>
+    pedir<PerfilEstudiante[]>('GET', '/apoderado/estudiantes', { token }),
   crearEstudiante: (token: string, datos: Esquemas['EstudianteNuevo']) =>
-    pedir<PerfilEstudiante>('POST', '/apoderado/estudiante', { token, cuerpo: datos }),
+    pedir<PerfilEstudiante>('POST', '/apoderado/estudiantes', { token, cuerpo: datos }),
+  editarEstudiante: (token: string, id: string, cambios: Esquemas['EstudianteCambios']) =>
+    pedir<PerfilEstudiante>('PATCH', `/apoderado/estudiantes/${id}`, { token, cuerpo: cambios }),
+  // Borra el perfil y todo su historial (RF-A6); no se puede deshacer.
+  borrarEstudiante: (token: string, id: string) =>
+    pedir<void>('DELETE', `/apoderado/estudiantes/${id}`, { token }),
+  panelApoderado: (token: string, id: string) =>
+    pedir<PanelApoderado>('GET', `/apoderado/estudiantes/${id}/dashboard`, { token }),
 
   perfilEstudiante: (token: string) =>
     pedir<PerfilEstudiante>('GET', '/estudiante/perfil', { token }),
+  progreso: (token: string) =>
+    pedir<Esquemas['ProgresoEstudiante']>('GET', '/estudiante/progreso', { token }),
   unidades: (token: string) => pedir<UnidadEstudiante[]>('GET', '/estudiante/unidades', { token }),
+  lecciones: (token: string) =>
+    pedir<LeccionEstudiante[]>('GET', '/estudiante/lecciones', { token }),
 
   // Ejercicio (F1, F2, F3 y RF-P7). La app nunca recibe la respuesta ni la solución.
   servirEjercicio: (token: string, unidadId: string) =>

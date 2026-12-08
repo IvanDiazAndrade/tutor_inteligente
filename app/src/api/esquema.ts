@@ -59,23 +59,68 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/apoderado/estudiante': {
+  '/apoderado/estudiantes': {
     parameters: {
       query?: never;
       header?: never;
       path?: never;
       cookie?: never;
     };
-    /** Ver Estudiante */
-    get: operations['ver_estudiante_apoderado_estudiante_get'];
+    /**
+     * Listar Estudiantes
+     * @description Los estudiantes de la cuenta, en el orden en que se crearon (vacío si no hay).
+     */
+    get: operations['listar_estudiantes_apoderado_estudiantes_get'];
     put?: never;
     /** Crear Estudiante */
-    post: operations['crear_estudiante_apoderado_estudiante_post'];
+    post: operations['crear_estudiante_apoderado_estudiantes_post'];
     delete?: never;
     options?: never;
     head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/apoderado/estudiantes/{estudiante_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /**
+     * Borrar Estudiante
+     * @description Borra el perfil y todo su historial (intentos, dominio por OA, logros), sin vuelta atrás.
+     *
+     *     Las tablas hijas tienen ON DELETE CASCADE. Libera el cupo para otro estudiante (RF-A1).
+     */
+    delete: operations['borrar_estudiante_apoderado_estudiantes__estudiante_id__delete'];
+    options?: never;
+    head?: never;
     /** Editar Estudiante */
-    patch: operations['editar_estudiante_apoderado_estudiante_patch'];
+    patch: operations['editar_estudiante_apoderado_estudiantes__estudiante_id__patch'];
+    trace?: never;
+  };
+  '/apoderado/estudiantes/{estudiante_id}/dashboard': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Ver Dashboard
+     * @description Panel de progreso de un estudiante (CU-10, F4): agregación determinista, sin LLM.
+     */
+    get: operations['ver_dashboard_apoderado_estudiantes__estudiante_id__dashboard_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
     trace?: never;
   };
   '/estudiante/perfil': {
@@ -98,6 +143,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/estudiante/progreso': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Ver Progreso
+     * @description "Mis logros" (CU-6): puntos, marca semanal, estrellas e insignias, sin comparación.
+     */
+    get: operations['ver_progreso_estudiante_progreso_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/estudiante/unidades': {
     parameters: {
       query?: never;
@@ -111,6 +176,27 @@ export interface paths {
      *     §5), con estrellas, etiqueta y la unidad sugerida ya calculadas.
      */
     get: operations['listar_unidades_estudiante_unidades_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/estudiante/lecciones': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Listar Lecciones
+     * @description Lecciones de las unidades de su curso y de los anteriores, en el orden del catálogo
+     *     (RF-D9). Las unidades que todavía no tienen lección no aparecen.
+     */
+    get: operations['listar_lecciones_estudiante_lecciones_get'];
     put?: never;
     post?: never;
     delete?: never;
@@ -299,6 +385,13 @@ export interface components {
        * @enum {string}
        */
       formatoRespuesta: 'numerico' | 'fraccion' | 'ordenar' | 'comparar';
+      /** Valores */
+      valores?: string[] | null;
+      /**
+       * Entradamixta
+       * @default false
+       */
+      entradaMixta: boolean;
       /** Pistasrestantes */
       pistasRestantes: number;
     };
@@ -351,10 +444,86 @@ export interface components {
       /** Pin */
       pin: string;
     };
+    /**
+     * LeccionEstudiante
+     * @description Lección breve de una unidad (RF-D9). numero = orden de la unidad dentro de su curso.
+     */
+    LeccionEstudiante: {
+      /** Unidadid */
+      unidadId: string;
+      /** Curso */
+      curso: number;
+      /** Numero */
+      numero: number;
+      /** Titulo */
+      titulo: string;
+      /** Resumen */
+      resumen: string;
+      /** Partes */
+      partes: components['schemas']['ParteLeccion'][];
+    };
+    /**
+     * LogroUnidad
+     * @description Una unidad iniciada, como la ve el estudiante en "Mis logros" (CU-6).
+     */
+    LogroUnidad: {
+      /** Id */
+      id: string;
+      /** Curso */
+      curso: number;
+      /** Descripcion */
+      descripcion: string;
+      /** Estrellas */
+      estrellas: number;
+      /** Nivel */
+      nivel: number;
+      /** Insignia */
+      insignia: boolean;
+    };
+    /** MedidorUnidad */
+    MedidorUnidad: {
+      /** Unidadid */
+      unidadId: string;
+      /** Descripcion */
+      descripcion: string;
+      /** Indice */
+      indice: number;
+      /**
+       * Banda
+       * @enum {string}
+       */
+      banda: 'Empezando' | 'Practicando' | 'Dominado';
+      /** Comentario */
+      comentario: string;
+      /** Necesitaapoyo */
+      necesitaApoyo: boolean;
+    };
     /** Mensaje */
     Mensaje: {
       /** Mensaje */
       mensaje: string;
+    };
+    /** PanelApoderado */
+    PanelApoderado: {
+      /** Alias */
+      alias: string;
+      /** Curso */
+      curso: number;
+      estaSemana: components['schemas']['ResumenSemana'];
+      semanaPasada: components['schemas']['ResumenSemana'];
+      /** Medidores */
+      medidores: components['schemas']['MedidorUnidad'][];
+      /** Sugerencia */
+      sugerencia: string | null;
+    };
+    /** ParteLeccion */
+    ParteLeccion: {
+      /** Titulo */
+      titulo: string;
+      /** Explicacion */
+      explicacion: string;
+      /** Practica */
+      practica: string;
     };
     /**
      * PerfilEstudiante
@@ -381,6 +550,28 @@ export interface components {
       mensaje: string;
       /** Pistasrestantes */
       pistasRestantes: number;
+    };
+    /**
+     * ProgresoEstudiante
+     * @description Solo progreso personal: sin rankings ni comparación con otros (RF-G3, G4).
+     */
+    ProgresoEstudiante: {
+      /** Alias */
+      alias: string;
+      /** Puntostotal */
+      puntosTotal: number;
+      /** Puntossemana */
+      puntosSemana: number;
+      /** Mejorsemanaanterior */
+      mejorSemanaAnterior: number;
+      /** Ejerciciosresueltos */
+      ejerciciosResueltos: number;
+      /** Insignias */
+      insignias: number;
+      /** Mensaje */
+      mensaje: string;
+      /** Unidades */
+      unidades: components['schemas']['LogroUnidad'][];
     };
     /** RegistroApoderado */
     RegistroApoderado: {
@@ -413,8 +604,21 @@ export interface components {
       ofreceResolverJuntos: boolean;
       /** Cambionivel */
       cambioNivel: ('sube' | 'baja') | null;
+      /** Insignia */
+      insignia?: string | null;
       /** Degradado */
       degradado: boolean;
+    };
+    /** ResumenSemana */
+    ResumenSemana: {
+      /** Ejercicios */
+      ejercicios: number;
+      /** Respuestas */
+      respuestas: number;
+      /** Correctas */
+      correctas: number;
+      /** Minutospordia */
+      minutosPorDia: number[];
     };
     /** SesionPractica */
     SesionPractica: {
@@ -455,6 +659,8 @@ export interface components {
       etiqueta: ('dominada' | 'repasar' | 'nueva') | null;
       /** Sugerida */
       sugerida: boolean;
+      /** Conejercicios */
+      conEjercicios: boolean;
     };
     /** ValidationError */
     ValidationError: {
@@ -577,7 +783,7 @@ export interface operations {
       };
     };
   };
-  ver_estudiante_apoderado_estudiante_get: {
+  listar_estudiantes_apoderado_estudiantes_get: {
     parameters: {
       query?: never;
       header?: never;
@@ -592,12 +798,12 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['PerfilEstudiante'];
+          'application/json': components['schemas']['PerfilEstudiante'][];
         };
       };
     };
   };
-  crear_estudiante_apoderado_estudiante_post: {
+  crear_estudiante_apoderado_estudiantes_post: {
     parameters: {
       query?: never;
       header?: never;
@@ -630,11 +836,42 @@ export interface operations {
       };
     };
   };
-  editar_estudiante_apoderado_estudiante_patch: {
+  borrar_estudiante_apoderado_estudiantes__estudiante_id__delete: {
     parameters: {
       query?: never;
       header?: never;
-      path?: never;
+      path: {
+        estudiante_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  editar_estudiante_apoderado_estudiantes__estudiante_id__patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        estudiante_id: string;
+      };
       cookie?: never;
     };
     requestBody: {
@@ -650,6 +887,37 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['PerfilEstudiante'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  ver_dashboard_apoderado_estudiantes__estudiante_id__dashboard_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        estudiante_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PanelApoderado'];
         };
       };
       /** @description Validation Error */
@@ -683,6 +951,26 @@ export interface operations {
       };
     };
   };
+  ver_progreso_estudiante_progreso_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ProgresoEstudiante'];
+        };
+      };
+    };
+  };
   listar_unidades_estudiante_unidades_get: {
     parameters: {
       query?: never;
@@ -699,6 +987,26 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['UnidadEstudiante'][];
+        };
+      };
+    };
+  };
+  listar_lecciones_estudiante_lecciones_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['LeccionEstudiante'][];
         };
       };
     };

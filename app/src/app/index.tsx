@@ -9,11 +9,14 @@ import { Octavio } from '@/components/Octavio';
 import { TarjetaPerfil } from '@/components/TarjetaPerfil';
 import { LARGO_PIN, TecladoPin } from '@/components/TecladoPin';
 import { useDistribucion } from '@/hooks/useDistribucion';
-import { useSesion } from '@/sesion/SesionContext';
+import { panelSinContrasena, useSesion } from '@/sesion/SesionContext';
 
 // Pantalla de acceso (CU-1, RF-A2, RF-A3; mockup "Acceso"). El estudiante elige uno de los
 // perfiles recordados en este teléfono y escribe su PIN, que valida el servidor. El apoderado
-// entra por el enlace inferior con correo y contraseña.
+// entra al panel por el enlace inferior: directo si ingresó o creó la cuenta hace menos de
+// 15 minutos y no ha tocado "Salir" ni ha entrado un estudiante; si no, con su contraseña.
+const MAX_ESTUDIANTES = 3; // RF-A1 (el servidor lo controla con Settings.max_estudiantes)
+
 export default function Acceso() {
   const { dosColumnas, esTablet } = useDistribucion();
   const compacta = dosColumnas && !esTablet;
@@ -29,7 +32,6 @@ export default function Acceso() {
 
   if (cargando) return null;
   if (sesion?.rol === 'estudiante') return <Redirect href="/estudiante" />;
-  if (sesion?.rol === 'apoderado') return <Redirect href="/apoderado" />;
 
   const mostrarError = (mensaje: string) => {
     setError(mensaje);
@@ -93,6 +95,28 @@ export default function Acceso() {
           />
         ))
       )}
+      {/* Crear un perfil es tarea del apoderado: pide su contraseña, salvo que haya ingresado
+          hace menos de 15 minutos (misma regla que "ver progreso"). */}
+      {perfiles.length > 0 && perfiles.length < MAX_ESTUDIANTES && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityHint="Pide la contraseña del apoderado"
+          onPress={() =>
+            panelSinContrasena(sesion)
+              ? router.push({ pathname: '/apoderado/perfil', params: { volver: 'acceso' } })
+              : router.push({ pathname: '/apoderado/ingreso', params: { siguiente: 'agregar' } })
+          }
+          className={`items-center rounded-2xl border-[1.5px] border-dashed border-borde ${
+            esTablet ? 'py-4' : 'py-2.5'
+          } active:bg-white`}
+        >
+          <Text
+            className={`font-nunito-extrabold text-primario ${esTablet ? 'text-lg' : 'text-sm'}`}
+          >
+            + Agregar estudiante
+          </Text>
+        </Pressable>
+      )}
     </View>
   );
 
@@ -113,7 +137,7 @@ export default function Acceso() {
   const enlaceApoderado = (
     <Pressable
       accessibilityRole="link"
-      onPress={() => router.push('/apoderado/ingreso')}
+      onPress={() => router.push(panelSinContrasena(sesion) ? '/apoderado' : '/apoderado/ingreso')}
       className={`flex-row flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-2xl border-[1.5px] border-borde bg-white px-4 active:bg-panel ${
         esTablet ? 'py-5' : 'py-3'
       }`}
