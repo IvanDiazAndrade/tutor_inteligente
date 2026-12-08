@@ -16,7 +16,7 @@ const LARGO_MINIMO = 8;
 // Registro del apoderado, titular de la cuenta (CU-9, RF-A1). Tras crear la cuenta entra
 // directamente y pasa a crear el perfil del primer estudiante.
 export default function RegistroApoderado() {
-  const { iniciar, recordarPerfiles } = useSesion();
+  const sesion = useSesion();
   const [correo, setCorreo] = useState('');
   const [contrasena, setContrasena] = useState('');
   const [repetida, setRepetida] = useState('');
@@ -41,7 +41,7 @@ export default function RegistroApoderado() {
     try {
       await api.registrarApoderado(correo.trim(), contrasena);
       const { token } = await api.ingresarApoderado(correo.trim(), contrasena);
-      await entrarComoApoderado(token, iniciar, recordarPerfiles);
+      await entrarComoApoderado(token, correo.trim(), sesion);
     } catch (e) {
       setAviso(e instanceof ErrorApi ? e.message : 'Algo salió mal. Intenta otra vez.');
     } finally {

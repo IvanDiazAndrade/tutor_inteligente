@@ -275,15 +275,18 @@ function PanelEstudiante({
           Editar perfil de {estudiante.alias} (apodo, curso o PIN)
         </Text>
       </Pressable>
+      {/* Salir del panel: vuelve a "¿Quién va a practicar?". Los perfiles siguen en el teléfono
+          y la próxima vez el panel pide la contraseña (el correo queda recordado). */}
       <Pressable
         accessibilityRole="button"
+        accessibilityHint="Vuelve a la pantalla de perfiles. Para entrar otra vez al panel se pide tu contraseña."
         onPress={() => cerrar().then(() => router.replace('/'))}
         className="py-2"
       >
         <Text
           className={`font-nunito-extrabold text-primario-claro underline ${g ? 'text-base' : 'text-[13px]'}`}
         >
-          Cerrar sesión
+          Salir
         </Text>
       </Pressable>
     </View>

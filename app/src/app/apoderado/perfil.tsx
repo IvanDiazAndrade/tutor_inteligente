@@ -23,9 +23,11 @@ const CURSOS = [4, 5, 6] as const;
 function FormularioPerfil({
   existente,
   puedeVolver,
+  alAcceso,
 }: {
   existente: PerfilEstudiante | null;
   puedeVolver: boolean; // ya hay otros estudiantes: se puede volver al panel sin guardar
+  alAcceso: boolean; // se llegó desde "+ Agregar estudiante" en el acceso: se vuelve ahí
 }) {
   const { sesion, perfiles, recordarPerfil, recordarPerfiles } = useSesion();
   const consultas = useQueryClient();
@@ -55,7 +57,12 @@ function FormularioPerfil({
       await recordarPerfil({ id: perfil.id, alias: perfil.alias, curso: perfil.curso });
       await consultas.invalidateQueries({ queryKey: ['panel-apoderado'] });
       await consultas.invalidateQueries({ queryKey: ['estudiantes-del-apoderado'] });
-      router.replace({ pathname: '/apoderado', params: { estudiante: perfil.id } });
+      // El primer estudiante de una cuenta nueva, y los que se agregan desde el acceso, llevan a
+      // la pantalla de acceso, donde ya aparece su perfil; los demás vuelven al panel con ese
+      // estudiante elegido.
+      if (puedeVolver && !alAcceso)
+        router.replace({ pathname: '/apoderado', params: { estudiante: perfil.id } });
+      else router.replace('/');
     } catch (e) {
       setAviso(e instanceof ErrorApi ? e.message : 'Algo salió mal. Intenta otra vez.');
     } finally {
@@ -167,7 +174,7 @@ function FormularioPerfil({
             {puedeVolver && (
               <Pressable
                 accessibilityRole="button"
-                onPress={() => router.replace('/apoderado')}
+                onPress={() => router.replace(alAcceso ? '/' : '/apoderado')}
                 className="items-center py-2"
               >
                 <Text className="font-nunito-extrabold text-[13px] text-primario-claro underline">
@@ -195,9 +202,10 @@ function FormularioPerfil({
   );
 }
 
-// Con ?id= se edita ese estudiante; sin él, se crea uno nuevo.
+// Con ?id= se edita ese estudiante; sin él, se crea uno nuevo. Con ?volver=acceso se vuelve a
+// la pantalla de acceso en vez del panel.
 function CargarPerfil() {
-  const { id } = useLocalSearchParams<{ id?: string }>();
+  const { id, volver } = useLocalSearchParams<{ id?: string; volver?: string }>();
   const consulta = useConsulta('estudiantes-del-apoderado', api.estudiantesDelApoderado);
   if (consulta.isPending) return <EstadoConsulta texto="Cargando el perfil…" esTablet={false} />;
   if (consulta.isError) {
@@ -210,7 +218,13 @@ function CargarPerfil() {
     );
   }
   const existente = (id && consulta.data.find((e) => e.id === id)) || null;
-  return <FormularioPerfil existente={existente} puedeVolver={consulta.data.length > 0} />;
+  return (
+    <FormularioPerfil
+      existente={existente}
+      puedeVolver={consulta.data.length > 0}
+      alAcceso={volver === 'acceso'}
+    />
+  );
 }
 
 export default function PantallaPerfil() {

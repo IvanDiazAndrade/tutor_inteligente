@@ -27,3 +27,9 @@ export async function marcarLeccionVista(estudianteId: string, unidadId: string)
     await SecureStore.setItemAsync(clave(estudianteId), JSON.stringify([...vistas, unidadId]));
   } catch {}
 }
+
+export async function olvidarLeccionesVistas(estudianteId: string) {
+  try {
+    await SecureStore.deleteItemAsync(clave(estudianteId));
+  } catch {}
+}
