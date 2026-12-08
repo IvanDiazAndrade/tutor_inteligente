@@ -54,7 +54,7 @@ class Settings(BaseSettings):
     # (modo degradado F6), así que la app se puede usar y probar sin clave.
     openai_api_key: SecretStr = SecretStr("")
     # Fijar aquí el snapshot exacto al configurar la cuenta (estrategia_llm.md §2).
-    llm_modelo: str = "gpt-5.4-nano"
+    llm_modelo: str = "gpt-5.4-nano-2026-03-17"
     llm_timeout_segundos: float = 8.0  # deja margen dentro del ≤ 10 s p90 de RNF-R1
     llm_reintentos: int = 2  # solo ante errores transitorios (timeout, 429, 5xx)
     llm_fallos_para_corte: int = 5  # circuit breaker: fallos seguidos antes de cortar
