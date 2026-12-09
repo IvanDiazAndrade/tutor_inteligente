@@ -290,6 +290,40 @@ def test_sin_temperatura_si_el_modelo_no_la_acepta(sesion):
     assert proveedor.solicitudes[0].temperatura is None
 
 
+def test_el_chat_con_el_nino_no_razona_y_usa_el_timeout_corto(sesion):
+    proveedor = ProveedorSimulado(["Bien."])
+    _adaptador(proveedor).retroalimentacion(sesion, CTX)
+    enviada = proveedor.solicitudes[0]
+    assert enviada.razonamiento is None
+    assert enviada.timeout == get_settings().llm_timeout_segundos
+
+
+def test_el_pipeline_de_generacion_razona_con_mas_tiempo(sesion):
+    from tutor.llm.adaptador import SolucionLLM, VeredictoTriaje
+
+    proveedor = ProveedorSimulado(
+        [
+            SolucionLLM(pasos=["4 + 5 = 9"], respuesta_final="9"),
+            VeredictoTriaje(veredicto="ok", razones=[]),
+        ]
+    )
+    adaptador = _adaptador(proveedor, llm_razonamiento_fuera_de_linea="low")
+    adaptador.resolver(sesion, 4, "¿Cuánto es 4 + 5?", "numerico")
+    adaptador.triaje(sesion, 4, "{}")
+    assert len(proveedor.solicitudes) == 2
+    for enviada in proveedor.solicitudes:
+        assert enviada.razonamiento == "low"
+        assert enviada.timeout == get_settings().llm_timeout_fuera_de_linea
+
+
+def test_razonamiento_vacio_desactiva_el_razonamiento(sesion):
+    from tutor.llm.adaptador import VeredictoTriaje
+
+    proveedor = ProveedorSimulado([VeredictoTriaje(veredicto="ok", razones=[])])
+    _adaptador(proveedor, llm_razonamiento_fuera_de_linea="").triaje(sesion, 4, "{}")
+    assert proveedor.solicitudes[0].razonamiento is None
+
+
 def test_todas_las_plantillas_se_renderizan():
     """StrictUndefined: si una plantilla pide una variable que el código no entrega, falla aquí
     y no en producción."""

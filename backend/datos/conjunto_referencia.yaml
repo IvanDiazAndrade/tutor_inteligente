@@ -666,7 +666,7 @@ ejercicios:
     regla_validacion: {}
     solucion_referencia:
       - "Costo de las entradas: 32 × $2.500 = $80.000."
-      - "Se suma el bus: $80.000 + $40.000."
+      - "Se suma el bus: $80.000 + $40.000 = $120.000."
       - "El paseo cuesta $120.000."
     errores_comunes:
       - { respuesta: "80000", causa: "olvidó sumar el costo del bus", retroalimentacion: "El paseo tiene dos gastos. Revisa si sumaste los dos." }
@@ -1310,7 +1310,8 @@ ejercicios:
     respuesta_final: "1"
     regla_validacion: { aceptaEquivalentes: true }
     solucion_referencia:
-      - "Se calcula lo que cortó: 3/4 + 1/2 = 3/4 + 2/4 = 5/4 de metro."
+      - "Se escribe 1/2 en cuartos: 1/2 = 2/4."
+      - "Se calcula lo que cortó: 3/4 + 2/4 = 5/4 de metro."
       - "Se escribe el largo de la tabla en cuartos: 2 1/4 = 9/4."
       - "9/4 − 5/4 = 4/4 = 1. Le queda 1 metro."
     errores_comunes:

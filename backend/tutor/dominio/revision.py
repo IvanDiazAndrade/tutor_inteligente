@@ -4,11 +4,14 @@ Herramienta de línea de comandos del revisor (casos_de_uso.md §4: sin pantalla
 administración en la app). Nada generado por el LLM llega a los estudiantes sin pasar por aquí.
 
     python -m tutor.dominio.revision generar                 # repone las celdas (necesita la clave)
+    python -m tutor.dominio.revision generar --unidades 4B-OA7   # solo esas unidades
     python -m tutor.dominio.revision pendientes              # dudosos y sin triaje primero
     python -m tutor.dominio.revision mostrar <id>            # el ejercicio completo
     python -m tutor.dominio.revision aprobar <id> --revisor "Nombre"
     python -m tutor.dominio.revision descartar <id> --revisor "Nombre" --motivo "..."
     python -m tutor.dominio.revision descartados             # para auditar las capas 1 y 2
+    python -m tutor.dominio.revision exportar planilla.yaml  # revisión en lote (planilla.py)
+    python -m tutor.dominio.revision aplicar planilla.yaml   # aplica las decisiones firmadas
 
 El <id> puede ser el UUID completo o sus primeros caracteres (los que muestra "pendientes").
 """
@@ -16,6 +19,7 @@ El <id> puede ser el UUID completo o sus primeros caracteres (los que muestra "p
 import argparse
 import sys
 from datetime import UTC, datetime
+from pathlib import Path
 
 from sqlalchemy import String, case, cast, select
 from sqlalchemy.orm import Session
@@ -99,7 +103,12 @@ def main(argumentos: list[str] | None = None) -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     analizador = argparse.ArgumentParser(prog="python -m tutor.dominio.revision")
     ordenes = analizador.add_subparsers(dest="orden", required=True)
-    ordenes.add_parser("generar", help="genera y verifica problemas verbales (necesita la clave)")
+    generar = ordenes.add_parser(
+        "generar", help="genera y verifica problemas verbales (necesita la clave)"
+    )
+    generar.add_argument(
+        "--unidades", nargs="+", metavar="OA", help="solo estas unidades (ej. 4B-OA7 5B-OA6)"
+    )
     ordenes.add_parser("pendientes", help="lista los verificados que esperan revisión")
     ordenes.add_parser("descartados", help="lista los descartados por el pipeline o el revisor")
     mostrar = ordenes.add_parser("mostrar", help="muestra un ejercicio completo")
@@ -111,6 +120,11 @@ def main(argumentos: list[str] | None = None) -> None:
     descartar_.add_argument("id")
     descartar_.add_argument("--revisor", required=True)
     descartar_.add_argument("--motivo", required=True)
+    exportar_ = ordenes.add_parser("exportar", help="escribe una planilla con los pendientes")
+    exportar_.add_argument("archivo", type=Path)
+    exportar_.add_argument("--unidades", nargs="+", metavar="OA")
+    aplicar_ = ordenes.add_parser("aplicar", help="aplica las decisiones de una planilla")
+    aplicar_.add_argument("archivo", type=Path)
     args = analizador.parse_args(argumentos)
 
     from tutor.db import SessionLocal  # aquí y no arriba: las pruebas usan su propia sesión
@@ -128,7 +142,7 @@ def _ejecutar(sesion: Session, args: argparse.Namespace) -> None:
         from tutor.dominio.verbales import reponer_verbales
         from tutor.llm.adaptador import get_adaptador
 
-        resultado = reponer_verbales(sesion, get_adaptador())
+        resultado = reponer_verbales(sesion, get_adaptador(), unidades=args.unidades)
         if resultado.pospuesto and not (resultado.verificados or resultado.descartados):
             print(
                 "El LLM no está disponible (sin clave, sin presupuesto o con fallas): "
@@ -141,6 +155,19 @@ def _ejecutar(sesion: Session, args: argparse.Namespace) -> None:
             print(f"  · {motivo}")
         if resultado.pospuesto:
             print("El LLM dejó de responder: el resto del lote queda para la próxima vez.")
+    elif args.orden in ("exportar", "aplicar"):
+        from tutor.dominio import planilla
+
+        if args.orden == "exportar":
+            filas = planilla.exportar(sesion, args.unidades)
+            planilla.escribir(filas, args.archivo)
+            print(f"{len(filas)} problemas en {args.archivo}.")
+            return
+        cuenta, avisos = planilla.aplicar(sesion, planilla.leer(args.archivo))
+        for tipo, n in sorted(cuenta.items()):
+            print(f"{tipo}: {n}")
+        for aviso in avisos:
+            print(f"  · {aviso}")
     elif args.orden == "pendientes":
         lista = pendientes(sesion)
         print(f"{len(lista)} ejercicios esperan revisión.")

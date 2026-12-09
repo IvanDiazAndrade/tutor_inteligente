@@ -59,6 +59,11 @@ class Settings(BaseSettings):
     llm_reintentos: int = 2  # solo ante errores transitorios (timeout, 429, 5xx)
     llm_fallos_para_corte: int = 5  # circuit breaker: fallos seguidos antes de cortar
     llm_segundos_de_corte: int = 60
+    # Pipeline de generación de ejercicios (corre fuera de línea, nadie espera la respuesta):
+    # razona antes de responder, lo que en la prueba del 08-dic-2026 eliminó los errores de
+    # cálculo de gpt-5.4-nano. "" para no razonar.
+    llm_razonamiento_fuera_de_linea: str = "low"
+    llm_timeout_fuera_de_linea: float = 90.0
     # Algunos modelos de razonamiento no aceptan temperatura: en ese caso, False.
     llm_usar_temperatura: bool = True
     # Tope mensual de gasto (stack_tecnologico.md §4): alerta al 80 %, corte al 100 %.

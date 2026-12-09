@@ -91,6 +91,50 @@ def test_la_respuesta_tiene_que_ser_el_resultado_de_la_solucion():
     assert motivo == "la respuesta final no es el resultado de la solución"
 
 
+def test_no_basta_con_escribir_la_respuesta_en_el_ultimo_paso():
+    # Caso real (08-dic-2026): la cuenta daba 450 y el último paso afirmaba otra cosa.
+    motivo = verificar_aritmetica(
+        _ejercicio(
+            respuesta_final="$550",
+            solucion_referencia=[
+                "Primero se suma lo que gasta: 1.200 + 350 = 1.550.",
+                "Después se resta del billete: 2.000 − 1.550 = 450.",
+                "Entonces el vuelto es $550.",
+            ],
+        )
+    )
+    assert motivo == "la respuesta final no es el resultado de la solución"
+
+
+def test_la_respuesta_puede_salir_de_un_paso_que_no_es_el_ultimo():
+    pasos = [
+        "Primero se suma lo que gasta: 1.200 + 350 = 1.550.",
+        "Después se resta del billete: 2.000 − 1.550 = 450.",
+        "Se comprueba: 450 + 1.550 = 2.000.",
+    ]
+    assert verificar_aritmetica(_ejercicio(solucion_referencia=pasos)) is None
+
+
+def test_la_respuesta_no_puede_ser_un_dato_del_enunciado():
+    # Caso real (revisión del 08-dic-2026): el vuelto valía lo mismo que la manilla, así que
+    # el niño que copia el precio salía correcto.
+    ej = _ejercicio(
+        enunciado=(
+            "Diego compra una bebida de $6.500 y una manilla de $1.750. Paga con $10.000. "
+            "¿Cuánto dinero le devuelven?"
+        ),
+        respuesta_final="1750",
+        solucion_referencia=["6.500 + 1.750 = 8.250.", "10.000 − 8.250 = 1.750."],
+        errores_comunes=[
+            ErrorComunLLM(
+                respuesta="8.250", causa="respondió el gasto", retroalimentacion="Es lo que gastó."
+            )
+        ],
+    )
+    assert verificar_aritmetica(ej) is None
+    assert verificar_forma(ej, 5, {}) == "la respuesta es un número que ya aparece en el enunciado"
+
+
 def test_sin_operaciones_no_se_puede_verificar():
     pasos = ["Se suman los precios.", "Se resta del billete.", "Recibe $450."]
     motivo = verificar_aritmetica(_ejercicio(solucion_referencia=pasos))
