@@ -13,6 +13,7 @@ sirviendo lo que ya tiene (estrategia_llm.md §3).
 
 import json
 import random
+import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
@@ -42,6 +43,44 @@ FRACCIONES = {"4B-OA9", "5B-OA9", "5B-OA13", "6B-OA6", "6B-OA8"}
 NIVELES = (1, 2, 3)
 INTENTOS_POR_EJERCICIO = 3  # tope de llamadas por celda: acota el gasto si el LLM falla mucho
 SIN_EJEMPLO = "(Todavía no hay un ejemplo resuelto para este objetivo: sigue las reglas.)"
+# Se sortea uno de cada lista por problema: sin esto el LLM repite el nombre y la situación
+# del ejemplo (prueba del 08-dic-2026: casi todos eran "Camila en la feria").
+PROTAGONISTAS = (
+    "Antonia",
+    "Benjamín",
+    "Catalina",
+    "Diego",
+    "Florencia",
+    "Ignacio",
+    "Josefa",
+    "Matías",
+    "Martina",
+    "Tomás",
+    "Agustina",
+    "Vicente",
+    "Isidora",
+    "Joaquín",
+    "la profesora Paz",
+    "el abuelo Luis",
+    "un grupo de amigos",
+    "el curso de 5° básico",
+)
+LUGARES = (
+    "el quiosco del colegio",
+    "un almacén del barrio",
+    "una salida al museo",
+    "la feria",
+    "un cumpleaños",
+    "una tienda de deportes",
+    "la cocina de la casa",
+    "un paseo al parque",
+    "una librería",
+    "un viaje en micro",
+    "la panadería",
+    "un partido de fútbol",
+    "una kermés del colegio",
+    "unas vacaciones en la playa",
+)
 
 
 @dataclass
@@ -65,39 +104,69 @@ def verbales_en_celda(sesion: Session, unidad_id: str, nivel: int) -> int:
 
 
 def _ejemplo_gold(sesion: Session, unidad_id: str) -> str:
+    """El few-shot del OA: el revisado por el equipo; si aún no hay, el borrador cargado con
+    `gold cargar --borradores` (gold.py). Nunca uno de validación."""
     gold = sesion.scalar(
-        select(Ejercicio).where(
+        select(Ejercicio)
+        .where(
             Ejercicio.unidad_id == unidad_id,
             Ejercicio.fuente == "gold",
             Ejercicio.uso_gold == "fewshot",
+            Ejercicio.estado.in_(("activo", "borrador")),
         )
+        .order_by((Ejercicio.estado == "activo").desc(), Ejercicio.creado_en)
+        .limit(1)
     )
     if gold is None:
         return SIN_EJEMPLO
     return json.dumps(
         {
             "enunciado": gold.enunciado,
-            "respuesta_final": gold.respuesta_final,
             "solucion_referencia": gold.solucion_referencia,
+            "respuesta_final": gold.respuesta_final,
             "pistas": gold.pistas,
         },
         ensure_ascii=False,
     )
 
 
-def _variables(sesion: Session, unidad: Unidad, nivel: int, formato: str) -> dict:
+def _nota_formato(unidad_id: str, formato: str) -> str:
+    """En los OA de fracciones y decimales, el LLM tendía a escribir problemas de pesos enteros
+    (revisión del 08-dic-2026: 25 de 28 fuera del OA). Se lo pide explícito."""
+    if unidad_id not in FRACCIONES:
+        return ""
+    nota = (
+        "Este objetivo es de fracciones y decimales: el problema tiene que sumar o restar "
+        "fracciones o números decimales (litros, kilos, metros, partes de algo), no montos "
+        "enteros en pesos, y sin multiplicar fracciones."
+    )
+    if formato == "numerico":
+        nota += " La respuesta es un número decimal escrito con coma (por ejemplo, 1,25)."
+    return nota
+
+
+def sin_fracciones_ni_decimales(enunciado: str) -> bool:
+    return re.search(r"\d\s*/\s*\d|\d,\d", enunciado) is None
+
+
+def _variables(
+    sesion: Session, unidad: Unidad, nivel: int, formato: str, azar: random.Random
+) -> dict:
     return {
         "curso": unidad.curso,
         "oaTextoOficial": unidad.oa_texto_oficial,
         "nivel": nivel,
         "maxPalabras": 60 if unidad.curso == 4 else 80,
         "formatoRespuesta": formato,
+        "notaFormato": _nota_formato(unidad.id, formato),
         "rangoNumerico": (
             json.dumps(unidad.rango_numerico, ensure_ascii=False)
             if unidad.rango_numerico
             else "sin restricción adicional"
         ),
         "ejemploGold": _ejemplo_gold(sesion, unidad.id),
+        "protagonista": azar.choice(PROTAGONISTAS),
+        "lugar": azar.choice(LUGARES),
     }
 
 
@@ -142,7 +211,7 @@ def generar_uno(
 ) -> Ejercicio | None:
     """Capas 0 a 3 para un problema. None si el LLM no respondió (el lote se pospone)."""
     formato = azar.choice(FORMATOS.get(unidad.id, ("numerico",)))
-    variables = _variables(sesion, unidad, nivel, formato)
+    variables = _variables(sesion, unidad, nivel, formato, azar)
     ej = adaptador.generar_ejercicio(sesion, variables)
     if ej is None:
         return None
@@ -151,6 +220,8 @@ def generar_uno(
     sesion.add(fila)
 
     motivo = verificar(ej, unidad.curso, unidad.rango_numerico or {})
+    if motivo is None and unidad.id in FRACCIONES and sin_fracciones_ni_decimales(ej.enunciado):
+        motivo = "el objetivo es de fracciones y decimales y el enunciado no tiene ninguno"
     if motivo is None and _repetido(sesion, unidad.id, fila.enunciado):
         motivo = "repite un enunciado que ya está en el banco"
     if motivo is None and unidad.id in FRACCIONES:

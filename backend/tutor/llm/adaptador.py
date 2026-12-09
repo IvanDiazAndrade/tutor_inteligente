@@ -39,6 +39,8 @@ from tutor.modelos import LlamadaLLM
 log = logging.getLogger("tutor.llm")
 
 ESPERAS_REINTENTO = (0.5, 2.0)  # segundos (estrategia_llm.md §5)
+# Con razonamiento, los tokens de razonamiento cuentan dentro del tope de salida.
+TOKENS_CON_RAZONAMIENTO = 6000
 
 Filtro = Callable[[str], bool]  # True si el texto puede mostrarse al estudiante
 
@@ -99,12 +101,17 @@ class ErrorComunLLM(BaseModel):
 
 
 class EjercicioLLM(BaseModel):
-    """Esquema de modelo_dominio.md §2 que el LLM debe cumplir al generar (structured output)."""
+    """Esquema de modelo_dominio.md §2 que el LLM debe cumplir al generar (structured output).
+
+    El orden de los campos es el orden en que el modelo los escribe: la solución va antes que
+    la respuesta para que la respuesta salga de los pasos. Con la respuesta primero, en la
+    prueba del 08-dic-2026 el modelo se comprometía con un número antes de calcular, y la
+    mitad de los descartes eran "la respuesta final no es el resultado de la solución"."""
 
     enunciado: str
     formato_respuesta: str = Field(pattern="^(numerico|fraccion)$")
-    respuesta_final: str
     solucion_referencia: list[str]
+    respuesta_final: str
     errores_comunes: list[ErrorComunLLM]
     pistas: list[str] = Field(min_length=3, max_length=3)
 
@@ -232,10 +239,11 @@ class AdaptadorLLM:
             "gen-ejercicio",
             variables,
             0.9,
-            700,
+            TOKENS_CON_RAZONAMIENTO,
             EjercicioLLM,
             None,
             sistema="Responde solo con el ejercicio en el formato pedido.",
+            fuera_de_linea=True,
         )
         return r.datos if r else None
 
@@ -248,10 +256,11 @@ class AdaptadorLLM:
             "resolver-ejercicio",
             {"curso": curso, "enunciado": enunciado, "formatoRespuesta": formato},
             0.0,
-            400,
+            TOKENS_CON_RAZONAMIENTO,
             SolucionLLM,
             None,
             sistema="Resuelve con cuidado, paso a paso. Responde solo con el JSON pedido.",
+            fuera_de_linea=True,
         )
         return r.datos if r else None
 
@@ -262,10 +271,11 @@ class AdaptadorLLM:
             "triaje-ejercicio",
             {"curso": curso, "ejercicioJson": ejercicio_json},
             0.0,
-            300,
+            TOKENS_CON_RAZONAMIENTO,
             VeredictoTriaje,
             None,
             sistema="Eres un revisor. Responde solo con el JSON pedido.",
+            fuera_de_linea=True,
         )
         return r.datos if r else None
 
@@ -299,6 +309,7 @@ class AdaptadorLLM:
         sesion_id,
         sistema: str | None = None,
         validar: Callable[[RespuestaLLM], bool] | None = None,
+        fuera_de_linea: bool = False,
     ) -> RespuestaLLM | None:
         if not self.habilitado:
             return None  # sin clave: modo local, nada que registrar
@@ -330,8 +341,9 @@ class AdaptadorLLM:
             entrada=prompt.texto,
             temperatura=temperatura if a.llm_usar_temperatura else None,
             max_tokens=max_tokens,
-            timeout=a.llm_timeout_segundos,
+            timeout=a.llm_timeout_fuera_de_linea if fuera_de_linea else a.llm_timeout_segundos,
             esquema=esquema,
+            razonamiento=(a.llm_razonamiento_fuera_de_linea or None) if fuera_de_linea else None,
         )
         inicio = time.monotonic()
         resultado, respuesta = "error", None

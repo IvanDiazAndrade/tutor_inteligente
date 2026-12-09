@@ -22,6 +22,9 @@ class Solicitud:
     max_tokens: int
     timeout: float
     esquema: type[BaseModel] | None = None  # structured output
+    # Esfuerzo de razonamiento ("low", ...) o None para no razonar. Solo en el pipeline de
+    # generación, que corre fuera de línea: en el chat con el niño importa la latencia.
+    razonamiento: str | None = None
 
 
 @dataclass(frozen=True)
@@ -68,7 +71,9 @@ class ProveedorOpenAI:
             "store": False,
             "timeout": solicitud.timeout,
         }
-        if solicitud.temperatura is not None:
+        if solicitud.razonamiento is not None:
+            parametros["reasoning"] = {"effort": solicitud.razonamiento}
+        elif solicitud.temperatura is not None:  # con razonamiento no se acepta temperatura
             parametros["temperature"] = solicitud.temperatura
         try:
             if solicitud.esquema is not None:

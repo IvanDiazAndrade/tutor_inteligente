@@ -12,7 +12,7 @@ import pytest
 
 from tests.test_llm import _adaptador
 from tutor.catalogo import RUTA_POR_DEFECTO, cargar_catalogo, leer_catalogo
-from tutor.dominio import revision
+from tutor.dominio import planilla, revision
 from tutor.dominio.verbales import OBJETIVO, reponer_verbales
 from tutor.llm.adaptador import (
     AdaptadorLLM,
@@ -134,7 +134,7 @@ def test_genera_hasta_completar_cada_celda_y_queda_esperando_revision(sesion, ca
     verificados = _llm(sesion, "verificado")
     assert len(verificados) == 15 and not _llm(sesion, "activo")  # nada en rotación sin revisor
     e = verificados[0]
-    assert e.veredicto_triaje == "ok" and e.version_prompt == "gen-v1"
+    assert e.veredicto_triaje == "ok" and e.version_prompt == "gen-v4"
     assert "$" not in e.respuesta_final and "." not in e.respuesta_final  # forma canónica
     llamadas = {ll.operacion for ll in sesion.query(LlamadaLLM)}
     assert llamadas == {"generarEjercicio", "triajeEjercicio"}
@@ -197,6 +197,23 @@ def test_si_el_llm_deja_de_responder_el_lote_se_pospone(sesion, catalogo):
     assert resultado.pospuesto and resultado.verificados == 2
 
 
+def test_en_un_oa_de_fracciones_no_sirve_un_problema_de_pesos_enteros(sesion, catalogo):
+    resultado = reponer_verbales(sesion, _adaptador(simulador()), random.Random(1), ["5B-OA13"])
+    assert resultado.verificados == 0 and resultado.descartados > 0
+    # problema_dinero(30) cae antes por otra regla: su vuelto ($350) vale lo mismo que el lápiz.
+    otros = [m for m in resultado.motivos if "fracciones y decimales" not in m]
+    assert otros == ["5B-OA13 N2: la respuesta es un número que ya aparece en el enunciado"]
+
+
+def test_el_prompt_de_un_oa_de_fracciones_lo_pide_explicito(sesion, catalogo):
+    proveedor = simulador(problema_fracciones)
+    reponer_verbales(sesion, _adaptador(proveedor), random.Random(1), ["5B-OA13"])
+    assert "sumar o restar fracciones" in proveedor.solicitudes[0].entrada
+    proveedor = simulador()
+    reponer_verbales(sesion, _adaptador(proveedor), random.Random(1), ["4B-OA7"])
+    assert "fracciones" not in proveedor.solicitudes[0].entrada
+
+
 # Revisión humana (capa 4) --------------------------------------------------------------
 
 
@@ -238,6 +255,45 @@ def test_la_linea_de_comandos_lista_los_pendientes(sesion, pendientes, capsys):
     revision._ejecutar(sesion, argparse.Namespace(orden="pendientes"))
     salida = capsys.readouterr().out
     assert "6 ejercicios esperan revisión." in salida and "4B-OA5" in salida
+
+
+def test_la_planilla_exporta_los_pendientes_y_se_relee_igual(sesion, pendientes, tmp_path):
+    filas = planilla.exportar(sesion)
+    assert len(filas) == 6 and filas[0]["decision"] is None
+    planilla.escribir(filas, tmp_path / "p.yaml")
+    assert planilla.leer(tmp_path / "p.yaml") == filas
+    assert len(planilla.exportar(sesion, ["4B-OA5"])) == 3
+
+
+def test_aplicar_la_planilla_firma_con_el_nombre_de_quien_decide(sesion, pendientes):
+    filas = planilla.exportar(sesion)
+    filas[0].update(decision="aprobar", revisor="Benjamín Ayala")
+    filas[1].update(
+        decision="descartar",
+        revisor="Iván Diaz",
+        recomendacion_ia="descartar",
+        comentario_ia="la pista 3 revela el resultado",
+    )
+    filas[2].update(decision="aprobar")  # sin revisor: no se aplica
+    filas[3].update(decision="quizás", revisor="Iván Diaz")
+    cuenta, avisos = planilla.aplicar(sesion, filas)
+    assert cuenta["aprobados"] == 1 and cuenta["descartados"] == 1
+    assert cuenta["sin decisión (no se tocan)"] == 2 and len(avisos) == 2
+    primero, segundo = (sesion.get(Ejercicio, f["id"]) for f in filas[:2])
+    assert (primero.estado, primero.revisado_por) == ("activo", "Benjamín Ayala")
+    assert segundo.estado == "descartado"
+    assert segundo.revisado_por == "Iván Diaz (con pre-revisión IA)"
+    assert segundo.motivo_descarte == "revisión: la pista 3 revela el resultado"
+    # Aplicarla de nuevo no cambia nada.
+    cuenta, _ = planilla.aplicar(sesion, filas)
+    assert cuenta["ya estaban activo"] == 1 and cuenta["ya estaban descartado"] == 1
+
+
+def test_descartar_sin_motivo_no_se_aplica(sesion, pendientes):
+    filas = planilla.exportar(sesion)[:1]
+    filas[0].update(decision="descartar", revisor="Benjamín Ayala")
+    cuenta, avisos = planilla.aplicar(sesion, filas)
+    assert not cuenta["descartados"] and "motivo" in avisos[0]
 
 
 # Planificador (reposición automática) ---------------------------------------------------
