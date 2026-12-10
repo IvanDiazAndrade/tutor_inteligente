@@ -19,10 +19,15 @@ services:
     buildCommand: pip install -r requirements.txt
     # Migraciones, catálogo y plantillas en cada arranque: son idempotentes. La aprobación de
     # plantillas la hace el equipo (python -m tutor.dominio.banco aprobar ... --revisor ...).
+    # También en cada arranque: los problemas verbales que el equipo aprobó (solo agrega los
+    # que faltan; nunca reactiva uno retirado) y los few-shot del conjunto de referencia para
+    # la generación (los revisados; mientras no haya, los borradores, que nunca se sirven).
     startCommand: >-
       alembic upgrade head &&
       python -m tutor.catalogo &&
       python -m tutor.dominio.banco registrar &&
+      python -m tutor.dominio.aprobados importar &&
+      python -m tutor.dominio.gold cargar --borradores &&
       uvicorn tutor.main:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /salud
     envVars:

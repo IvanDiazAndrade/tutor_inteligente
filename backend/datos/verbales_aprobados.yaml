@@ -1,0 +1,1835 @@
+# Problemas verbales generados por el LLM y aprobados por el equipo (capa 4, CU-14).
+# Generado con: python -m tutor.dominio.aprobados exportar   (no editar a mano)
+# Se cargan en cada arranque con: python -m tutor.dominio.aprobados importar
+
+ejercicios:
+- id: 24079714-cfe1-4a9f-bc94-1c0a9befa87e
+  unidad_id: 4B-OA7
+  nivel: 1
+  enunciado: El curso de 5° básico compró en una librería 3 libros iguales a $1.200 cada uno. Además,
+    eligieron 1 cuaderno de $900. ¿Cuánto dinero gastaron en total?
+  formato_respuesta: numerico
+  respuesta_final: '4500'
+  regla_validacion:
+    aceptaEquivalentes: true
+  solucion_referencia:
+  - 'Primero calcula el total de los 3 libros: $1.200 + $1.200 + $1.200 = $3.600.'
+  - 'Luego suma el cuaderno al total: $3.600 + $900 = $4.500.'
+  - El total gastado es $4.500.
+  errores_comunes:
+  - causa: Solo sumó los libros y se olvidó de incluir el cuaderno.
+    respuesta: '3600'
+    retroalimentacion: 'Recuerda que debes considerar todas las compras: los libros y también el cuaderno.'
+  - causa: Restó en vez de sumar al agregar el cuaderno.
+    respuesta: '3300'
+    retroalimentacion: Para saber el total gastado, normalmente se suman los precios de todo lo comprado.
+  - causa: Sumó los números correctos pero se equivocó al sumar los últimos montos.
+    respuesta: '4800'
+    retroalimentacion: Vuelve a revisar la suma final para asegurarte de que cada cifra quedó bien.
+  pistas:
+  - Piensa en qué operación te ayuda a encontrar el total de dinero comprado.
+  - Primero calcula cuánto cuestan todos los libros juntos.
+  - Finalmente, agrega el precio del cuaderno al total y obtén el gasto total.
+  lote_generacion: llm-20261208-2133
+  version_prompt: gen-v2
+  veredicto_triaje: ok
+  revisado_por: Benjamín Ayala (con pre-revisión IA)
+  revisado_en: '2026-12-09T00:06:57.081830-03:00'
+- id: 2e9e6893-0cd8-4727-9cc6-0ffbcc2118f3
+  unidad_id: 4B-OA7
+  nivel: 1
+  enunciado: En su cumpleaños, Catalina recibió $2.500 y también le regalaron $1.600. Luego compró una
+    torta de $3.000 para su fiesta. ¿Cuánto dinero le quedó a Catalina después de comprar la torta?
+  formato_respuesta: numerico
+  respuesta_final: '1100'
+  regla_validacion:
+    aceptaEquivalentes: true
+  solucion_referencia:
+  - 'Primero calcula cuánto dinero juntó: $2.500 + $1.600 = $4.100.'
+  - 'Luego calcula cuánto le queda después de comprar la torta: $4.100 − $3.000 = $1.100.'
+  - Catalina le quedó $1.100 después de comprar la torta.
+  errores_comunes:
+  - causa: Suma en vez de restar al comparar el dinero juntado con el precio de la torta.
+    respuesta: '3000'
+    retroalimentacion: 'Piensa en el “después”: primero tienes todo el dinero, y luego lo que usas para
+      la torta se resta.'
+  - causa: Resta los regalos sin sumar todo el dinero disponible para pagar la torta (solo usa una parte).
+    respuesta: '700'
+    retroalimentacion: Catalina recibió dos montos. Antes de restar la torta, debes juntar los dos regalos.
+  - causa: Olvida restar el precio de la torta y deja la respuesta como el total juntado.
+    respuesta: '4100'
+    retroalimentacion: 'Recuerda: la torta se paga con el dinero que juntó, por eso debes hacer una sustracción.'
+  pistas:
+  - Para resolver, piensa en cuánto dinero tiene Catalina y luego qué parte se usa para comprar la torta.
+  - Primero suma los dos regalos que recibió Catalina para saber el total de dinero disponible.
+  - Al final, resta el precio de la torta al total que ya calculaste.
+  lote_generacion: llm-20261208-2133
+  version_prompt: gen-v2
+  veredicto_triaje: ok
+  revisado_por: Benjamín Ayala (con pre-revisión IA)
+  revisado_en: '2026-12-09T00:06:57.084829-03:00'
+- id: 586600f5-8013-455f-86a2-117e6587e047
+  unidad_id: 4B-OA7
+  nivel: 1
+  enunciado: Benjamín fue a una librería. Tenía $5.000. Compró un libro de $2.450 y un cuaderno de $890.
+    Después de pagar, ¿cuánto dinero le quedó?
+  formato_respuesta: numerico
+  respuesta_final: '1660'
+  regla_validacion:
+    aceptaEquivalentes: true
+  solucion_referencia:
+  - 'Primero calculo lo que gastó: $2.450 + $890 = $3.340.'
+  - 'Después calculo lo que le quedó: $5.000 − $3.340 = $1.660.'
+  - Benjamín le quedó $1.660.
+  errores_comunes:
+  - causa: Se confundió y respondió el total gastado en vez del dinero que quedó.
+    respuesta: '3340'
+    retroalimentacion: Recuerda que la pregunta pide cuánto dinero le quedó después de pagar, no cuánto
+      compró.
+  - causa: Usó suma en lugar de sustracción para hallar el dinero que quedó.
+    respuesta: '8340'
+    retroalimentacion: Para el dinero que queda, normalmente se hace una resta entre lo que tenía y lo
+      que gastó.
+  - causa: Se olvidó de considerar el punto de miles (restó como si fueran 5.00 y 3.34, por ejemplo).
+    respuesta: '166'
+    retroalimentacion: 'Revisa los puntos de miles: $5.000 y $3.340 no son números chicos, por eso el
+      resultado es mucho mayor.'
+  pistas:
+  - Para saber cuánto dinero le quedó, primero calcula el total de lo que compra y luego busca el sobrante.
+  - Primero suma los precios del libro y el cuaderno.
+  - Luego resta el total gastado al dinero que tenía Benjamín. Ya estás a un paso del final.
+  lote_generacion: llm-20261208-2133
+  version_prompt: gen-v2
+  veredicto_triaje: ok
+  revisado_por: Benjamín Ayala (con pre-revisión IA)
+  revisado_en: '2026-12-09T00:06:57.086828-03:00'
+- id: 00a1d75b-3822-4647-9228-56e4ec2aadaf
+  unidad_id: 4B-OA7
+  nivel: 1
+  enunciado: Antonia tiene $2.600 para comprar ingredientes en la cocina. Compró azúcar de $1.250 y harina
+    de $780. ¿Cuánto dinero le queda después de comprar los ingredientes?
+  formato_respuesta: numerico
+  respuesta_final: '570'
+  regla_validacion:
+    aceptaEquivalentes: true
+  solucion_referencia:
+  - 'Primero se calcula cuánto gastó: $1.250 + $780 = $2.030.'
+  - 'Ahora se calcula cuánto le queda: $2.600 − $2.030 = $570.'
+  - Por lo tanto, le quedan $570 en la cocina.
+  errores_comunes:
+  - causa: Sumar en vez de restar para saber lo que queda.
+    respuesta: '3.380'
+    retroalimentacion: Cuando preguntan cuánto queda, normalmente se resta lo gastado al total que tenía.
+  - causa: Restar usando mal un precio (por ejemplo, restar $1.900 en lugar de $2.030).
+    respuesta: '700'
+    retroalimentacion: Antes de restar, revisa que primero sumaste bien todos los precios de los ingredientes.
+  - causa: Sumar los precios bien, pero equivocarse al restar (un número cambia por error de cálculo).
+    respuesta: '580'
+    retroalimentacion: Haz la sustracción con cuidado y verifica que el resultado sea menor que el dinero
+      inicial.
+  pistas:
+  - 'Piensa qué pregunta se hace: si te piden cuánto queda, usa la operación adecuada con el total que
+    tenía y lo que gastó.'
+  - Primero suma el precio del azúcar y el de la harina para saber cuánto gastó.
+  - Luego resta ese gasto al dinero que tenía $2.600 para encontrar cuánto le queda.
+  lote_generacion: llm-20261208-2133
+  version_prompt: gen-v2
+  veredicto_triaje: ok
+  revisado_por: Benjamín Ayala (con pre-revisión IA)
+  revisado_en: '2026-12-09T00:06:57.088984-03:00'
+- id: 2f1d0c43-8c16-4596-a018-c049cee347dc
+  unidad_id: 4B-OA7
+  nivel: 1
+  enunciado: Matías en la feria compra una colación por $2.480 y un jugo por $1.320. Paga con un billete
+    de $5.000. ¿Cuánto vuelto recibe?
+  formato_respuesta: numerico
+  respuesta_final: '1200'
+  regla_validacion:
+    aceptaEquivalentes: true
+  solucion_referencia:
+  - 'Primero se calcula cuánto gastó: $2.480 + $1.320 = $3.800.'
+  - 'Luego se calcula el vuelto: $5.000 − $3.800 = $1.200.'
+  errores_comunes:
+  - causa: Sumó los precios y pensó que ese era el vuelto.
+    respuesta: '3800'
+    retroalimentacion: 'El vuelto no es lo que se gastó: es lo que sobra después de pagar con el billete.'
+  - causa: Olvidó hacer la resta y dejó como respuesta el valor del billete.
+    respuesta: '5000'
+    retroalimentacion: Para saber el vuelto, debes restar lo gastado al dinero con el que pagaste.
+  - causa: Se confundió y sumó el billete y lo gastado en vez de restar.
+    respuesta: '7000'
+    retroalimentacion: 'El vuelto se obtiene con una sustracción: dinero que tenía menos lo que gastó.'
+  pistas:
+  - Piensa en cuánto dinero sobra después de comprar todo en la feria.
+  - Primero suma los dos precios para saber cuánto gastó Matías.
+  - Después de saber cuánto gastó, réstalo al dinero con el que pagó.
+  lote_generacion: llm-20261209-0309
+  version_prompt: gen-v4
+  veredicto_triaje: ok
+  revisado_por: Benjamín Ayala (con pre-revisión IA)
+  revisado_en: '2026-12-09T01:05:07.407942-03:00'
+- id: 58e22b43-a01c-4d3f-abd2-dbd0ac2dd553
+  unidad_id: 4B-OA7
+  nivel: 2
+  enunciado: En el cumpleaños de Diego, su mamá compró 3 bolsas de dulces de $1.200 cada una y también
+    una torta de $2.450. ¿Cuánto dinero se gastó en total?
+  formato_respuesta: numerico
+  respuesta_final: '6050'
+  regla_validacion:
+    aceptaEquivalentes: true
+  solucion_referencia:
+  - 'Primero calculamos el costo de las 3 bolsas: $1.200 + $1.200 + $1.200 = $3.600.'
+  - 'Ahora sumamos la torta al total de las bolsas: $3.600 + $2.450 = $6.050.'
+  - 'Como es “en total”, ese es el gasto: $6.050.'
+  errores_comunes:
+  - causa: Solo suma una bolsa de dulces y la torta, en vez de las 3 bolsas.
+    respuesta: '3.650'
+    retroalimentacion: Recuerda que son 3 bolsas. Antes de sumar con la torta, calcula cuánto cuestan
+      todas las bolsas juntas.
+  - causa: Multiplica mal las 3 bolsas (confunde 1.200 por 1.100, por ejemplo).
+    respuesta: '4.950'
+    retroalimentacion: Verifica la cuenta de las bolsas. Si son 3 bolsas de $1.200, el total de dulces
+      se obtiene sumando 1.200 tres veces.
+  - causa: Suma de más al combinar valores, por ejemplo suma $3.600 + $3.450 en vez de usar $2.450.
+    respuesta: '7.050'
+    retroalimentacion: Mira que el valor de la torta es $2.450. La suma final debe usar ese monto tal
+      como aparece en el problema.
+  pistas:
+  - Piensa qué operación usarás para calcular “cada bolsa” y luego el gasto completo.
+  - Primero calcula el total de los dulces, considerando que hay 3 bolsas iguales.
+  - Después de sumar con la torta, tendrás el gasto total.
+  lote_generacion: llm-20261208-2133
+  version_prompt: gen-v2
+  veredicto_triaje: ok
+  revisado_por: Benjamín Ayala (con pre-revisión IA)
+  revisado_en: '2026-12-09T00:06:57.094503-03:00'
+- id: dea87926-255a-49be-8f16-5f2e8ae60a4c
+  unidad_id: 4B-OA7
+  nivel: 2
+  enunciado: En la kermés del colegio, Benjamín compró 2 bebidas iguales a $690 cada una. Además, pagó
+    $1.050 por un premio. ¿Cuánto dinero total gastó Benjamín?
+  formato_respuesta: numerico
+  respuesta_final: '2430'
+  regla_validacion:
+    aceptaEquivalentes: true
+  solucion_referencia:
+  - 'Se calcula el costo de las 2 bebidas: $690 + $690 = $1.380.'
+  - 'Se calcula el total sumando el premio: $1.380 + $1.050 = $2.430.'
+  - Como ya tienes el total gastado, Benjamín gastó $2.430 en la kermés.
+  errores_comunes:
+  - causa: Solo sumó una bebida y el premio, olvidando la segunda bebida.
+    respuesta: '1.740'
+    retroalimentacion: Recuerda que son 2 bebidas iguales; debes considerar el precio repetido.
+  - causa: Sumó mal las bebidas (usó 690 + 690 como si diera otra cifra) y luego agregó el premio.
+    respuesta: '2.140'
+    retroalimentacion: Vuelve a revisar la cuenta de las dos bebidas antes de sumar el premio.
+  - causa: Usó una operación incorrecta y sumó todo como si fuera un total diferente (por ejemplo, sumando
+      repetidamente precios mal).
+    respuesta: '3.480'
+    retroalimentacion: 'Para “cuánto gastó en total”, normalmente se suma: primero bebidas y luego el
+      premio.'
+  pistas:
+  - Piensa qué parte del problema representa “lo que se paga por bebidas” y qué parte representa “lo que
+    se paga por el premio”, y luego combina esos gastos.
+  - Primero calcula el precio de las dos bebidas usando una suma repetida.
+  - Ahora ya tienes el costo de bebidas; haz el último paso para obtener el total gastado.
+  lote_generacion: llm-20261208-2133
+  version_prompt: gen-v2
+  veredicto_triaje: ok
+  revisado_por: Benjamín Ayala (con pre-revisión IA)
+  revisado_en: '2026-12-09T00:06:57.095502-03:00'
+- id: 24e236af-f85a-421a-8c1c-b273c86badf4
+  unidad_id: 4B-OA7
+  nivel: 2
+  enunciado: En la librería, Ignacio compra 3 marcadores iguales de $300 cada uno y 1 cuaderno de $1.200.
+    ¿Cuánto debe pagar en total?
+  formato_respuesta: numerico
+  respuesta_final: '2100'
+  regla_validacion:
+    aceptaEquivalentes: true
+  solucion_referencia:
+  - 'Primero calculo el precio de los 3 marcadores: 3 × $300 = $900.'
+  - 'Luego calculo el total que paga sumando todo: $900 + $1.200 = $2.100.'
+  errores_comunes:
+  - causa: Se multiplicó solo por 2 en vez de por 3.
+    respuesta: '600'
+    retroalimentacion: Recuerda que son 3 marcadores. Si cuentas menos, el total te queda más pequeño.
+  - causa: Se sumó el precio del cuaderno con el valor de solo 1 marcador, en vez de con el total de los
+      3 marcadores.
+    respuesta: '1800'
+    retroalimentacion: Primero debes calcular cuánto cuestan todos los marcadores. Luego recién sumas
+      con el cuaderno.
+  - causa: Solo se consideró el precio del cuaderno y se olvidó agregar los marcadores.
+    respuesta: '1200'
+    retroalimentacion: Si Ignacio compra dos cosas, debes sumar el costo de ambas para obtener el total.
+  pistas:
+  - Piensa en cuántas veces se repite un mismo precio y en cómo se obtiene el total de las compras con
+    una suma al final.
+  - Primero calcula el costo de los 3 marcadores, usando multiplicación.
+  - Ahora suma el precio de los marcadores con el del cuaderno para encontrar el total.
+  lote_generacion: llm-20261209-0309
+  version_prompt: gen-v4
+  veredicto_triaje: ok
+  revisado_por: Benjamín Ayala (con pre-revisión IA)
+  revisado_en: '2026-12-09T01:05:07.421148-03:00'
+- id: 8ad801c1-56b5-45d5-9950-95bc6310d2db
+  unidad_id: 4B-OA7
+  nivel: 2
+  enunciado: En la cocina, Ignacio compró 2 paquetes de galletas a $950 cada uno y 1 jugo a $1.250. Pagó
+    con $5.000. ¿Cuánto dinero de vuelto recibió?
+  formato_respuesta: numerico
+  respuesta_final: '1850'
+  regla_validacion:
+    aceptaEquivalentes: true
+  solucion_referencia:
+  - 'Primero calculo cuánto valen las galletas: $950 × 2 = $1.900.'
+  - 'Luego calculo el total de la compra: $1.900 + $1.250 = $3.150.'
+  - 'El vuelto es lo que pagó menos lo que gastó: $5.000 − $3.150 = $1.850.'
+  errores_comunes:
+  - causa: Confunde el total gastado con el vuelto.
+    respuesta: '3150'
+    retroalimentacion: El vuelto no es lo que gastaste en la compra, sino el dinero que sobra después
+      de pagar.
+  - causa: Suma en vez de restar para calcular el vuelto.
+    respuesta: '2050'
+    retroalimentacion: 'Para el vuelto se resta: se quita el total gastado al dinero con el que pagó.'
+  - causa: Olvida multiplicar las galletas y usa solo un paquete.
+    respuesta: '3000'
+    retroalimentacion: Hay 2 paquetes de galletas, por eso primero se multiplica el precio por 2.
+  pistas:
+  - 'Piensa en el vuelto: primero calcula cuánto se gastó con las compras y después compara con el dinero
+    con el que pagó.'
+  - 'Para las galletas hay 2 paquetes: calcula el precio de las galletas usando una multiplicación.'
+  - Ya tienes el total de la compra; ahora haz la sustracción con el dinero con que Ignacio pagó.
+  lote_generacion: llm-20261209-0309
+  version_prompt: gen-v4
+  veredicto_triaje: ok
+  revisado_por: Benjamín Ayala (con pre-revisión IA)
+  revisado_en: '2026-12-09T01:05:07.425612-03:00'
+- id: 4366c932-8999-4b83-8c44-8dade8b5237c
+  unidad_id: 4B-OA7
+  nivel: 3
+  enunciado: Benjamín fue a la feria con $7.000. Compró un jugo de $1.350 y una sopaipilla de $980. El
+    vendedor le hizo un descuento de $200. ¿Cuánto dinero le queda a Benjamín después de pagar?
+  formato_respuesta: numerico
+  respuesta_final: '4870'
+  regla_validacion:
+    aceptaEquivalentes: true
+  solucion_referencia:
+  - 'Primero se suma el precio del jugo y la sopaipilla: $1.350 + $980 = $2.330.'
+  - 'Luego se descuenta el descuento del total: $2.330 − $200 = $2.130.'
+  - 'Por último, se calcula cuánto le queda: $7.000 − $2.130 = $4.870.'
+  errores_comunes:
+  - causa: Restó el descuento dos veces o lo aplicó al billete en vez de al total gastado.
+    respuesta: '5170'
+    retroalimentacion: Piensa que el descuento se aplica a lo que vas a pagar (la suma de las compras),
+      y después recién se resta al dinero que llevabas.
+  - causa: Restó el descuento de $7.000 y no del total de las compras.
+    respuesta: '5680'
+    retroalimentacion: Primero calcula cuánto valen las compras juntas. Después recién usa el descuento
+      para obtener el monto que pagó.
+  - causa: Sumó el descuento al total de las compras en lugar de restarlo.
+    respuesta: '6030'
+    retroalimentacion: Un descuento hace que se pague menos. Por eso debes hacer sustracción entre el
+      total de compras y el descuento.
+  pistas:
+  - Primero identifica cuánto valen juntas las compras, y después decide si corresponde sumar o sustracción
+    con el descuento.
+  - 'Haz el primer paso: suma el precio del jugo y el precio de la sopaipilla.'
+  - Ya tienes el total de las compras; ahora aplica el descuento y, al final, resta lo que pagó al dinero
+    que llevaba.
+  lote_generacion: llm-20261208-2133
+  version_prompt: gen-v2
+  veredicto_triaje: ok
+  revisado_por: Benjamín Ayala (con pre-revisión IA)
+  revisado_en: '2026-12-09T00:06:57.101015-03:00'
+- id: 2e4a2496-1b40-49d8-89e4-301c6d7d7ebe
+  unidad_id: 4B-OA7
+  nivel: 3
+  enunciado: En la kermés del colegio, 3 amigos compran 1 choripán por $2.400 y 1 bebida por $1.650. Entre
+    todos pagan con $5.000. ¿Cuánto dinero les queda para la siguiente atracción?
+  formato_respuesta: numerico
+  respuesta_final: '950'
+  regla_validacion:
+    aceptaEquivalentes: true
+  solucion_referencia:
+  - 'Primero se calcula cuánto cuesta todo: $2.400 + $1.650 = $4.050.'
+  - 'Luego se calcula el dinero que sobra: $5.000 − $4.050.'
+  - $5.000 − $4.050 = $950. Les queda $950.
+  errores_comunes:
+  - causa: Sumó el dinero que tienen con el costo en vez de restar lo que queda.
+    respuesta: '6.050'
+    retroalimentacion: Para saber cuánto sobra, primero calcula el total gastado y después resta desde
+      el dinero con que pagan.
+  - causa: Restó al revés (restó el dinero que pagan al costo total).
+    respuesta: '2.600'
+    retroalimentacion: 'El dinero que queda se obtiene haciendo: dinero pagado menos lo que se gastó.'
+  - causa: Cometió un error en la suma de los precios (usó mal $2.400 + $1.650).
+    respuesta: '850'
+    retroalimentacion: Revisa la suma de los precios del choripán y la bebida antes de hacer la sustracción
+      del dinero pagado.
+  pistas:
+  - Piensa en el dinero que se gasta y luego en lo que sobra para la siguiente atracción.
+  - Primero suma el precio del choripán y el de la bebida para saber el total gastado.
+  - Después realiza la sustracción entre el dinero con que pagan y el total gastado.
+  lote_generacion: llm-20261208-2133
+  version_prompt: gen-v2
+  veredicto_triaje: ok
+  revisado_por: Benjamín Ayala (con pre-revisión IA)
+  revisado_en: '2026-12-09T00:06:57.102241-03:00'
+- id: 2bba4850-572b-4673-b034-68a071843bca
+  unidad_id: 4B-OA7
+  nivel: 3
+  enunciado: En el cumpleaños de Isidora, ella compró 3 bolsas de dulces a $1.120 cada una y un pastel
+    de $2.360. Con una tarjeta le descuentan $600. Luego, el costo lo deben pagar entre 4 personas. ¿Cuánto
+    debe aportar cada persona?
+  formato_respuesta: numerico
+  respuesta_final: '1280'
+  regla_validacion:
+    aceptaEquivalentes: true
+  solucion_referencia:
+  - 'Primero calcula el total de dulces: $1.120 × 3 = $3.360.'
+  - 'Ahora suma el pastel al total: $3.360 + $2.360 = $5.720.'
+  - 'Aplica el descuento: $5.720 − $600 = $5.120.'
+  - 'Reparte el costo en 4 partes iguales: $5.120 ÷ 4 = $1.280.'
+  errores_comunes:
+  - causa: Sumó el descuento en vez de restarlo.
+    respuesta: '1295'
+    retroalimentacion: Recuerda que el descuento significa que se quita dinero al total, no que se suma.
+  - causa: Dividió el total entre 4 antes de aplicar el descuento.
+    respuesta: '960'
+    retroalimentacion: Primero hay que calcular el total con el descuento y después recién repartir entre
+      las personas.
+  - causa: Multiplicó mal las bolsas de dulces (usó 2 bolsas en vez de 3).
+    respuesta: '1720'
+    retroalimentacion: El total de dulces sale de multiplicar el precio por la cantidad de bolsas compradas.
+  pistas:
+  - Primero arma el costo total con dinero, luego usa el dato del descuento y al final repártelo en partes
+    iguales.
+  - Calcula cuánto cuestan las 3 bolsas de dulces con una multiplicación.
+  - Ya tienes el total después del descuento; falta dividirlo en 4 partes iguales.
+  lote_generacion: llm-20261209-0309
+  version_prompt: gen-v4
+  veredicto_triaje: ok
+  revisado_por: Benjamín Ayala (con pre-revisión IA)
+  revisado_en: '2026-12-09T01:05:07.429044-03:00'
+- id: a8bb9e44-4d0c-4bc4-98b0-9770c77a7b40
+  unidad_id: 4B-OA7
+  nivel: 3
+  enunciado: En el parque, Catalina compró un completo de $1.200 y una bebida de $350. Le hicieron un
+    descuento de $200 solo en el completo. Catalina pagó con un billete de $2.000. ¿Cuánto vuelto recibió?
+  formato_respuesta: numerico
+  respuesta_final: '650'
+  regla_validacion:
+    aceptaEquivalentes: true
+  solucion_referencia:
+  - 'Primero calcula el precio con descuento del completo: $1.200 − $200 = $1.000.'
+  - 'Luego suma lo que compró: $1.000 + $350 = $1.350.'
+  - 'Finalmente calcula el vuelto: $2.000 − $1.350 = $650.'
+  errores_comunes:
+  - causa: Suma el descuento en vez de restarlo al precio del completo.
+    respuesta: '250'
+    retroalimentacion: Recuerda que un descuento significa que se resta al precio del producto al que
+      le aplicaron la rebaja.
+  - causa: Resta al revés para calcular el vuelto.
+    respuesta: '-650'
+    retroalimentacion: El vuelto es cuánto sobra del dinero que pagó, no al revés.
+  - causa: Olvida el descuento y calcula el total sumando los precios originales.
+    respuesta: '450'
+    retroalimentacion: Antes de sumar todo, debes considerar el descuento del producto que lo tenía.
+  pistas:
+  - Piensa en el precio del completo antes y después del descuento, y después calcula lo que falta para
+    llegar al billete con el que pagó.
+  - Primero haz la sustracción para saber cuánto queda del completo con descuento.
+  - Para terminar, réstale el total de lo comprado al monto del billete.
+  lote_generacion: llm-20261209-0309
+  version_prompt: gen-v4
+  veredicto_triaje: ok
+  revisado_por: Benjamín Ayala (con pre-revisión IA)
+  revisado_en: '2026-12-09T01:05:07.430045-03:00'
+- id: 936718c2-2ca5-4092-8e33-d7c643296969
+  unidad_id: 5B-OA13
+  nivel: 1
+  enunciado: En un paseo al parque, un grupo de amigos llevaba 3/4 de litro de bebida. Durante el juego
+    tomaron 1/3 de litro. ¿Cuánta bebida quedó en el grupo después de tomar?
+  formato_respuesta: fraccion
+  respuesta_final: 5/12
+  regla_validacion:
+    aceptaEquivalentes: true
+  solucion_referencia:
+  - 'Se entiende que es una sustracción: bebida que tenían menos la bebida que tomaron: 3/4 - 1/3.'
+  - 'Se busca un denominador común para poder restar: 3/4 = 9/12 y 1/3 = 4/12.'
+  - 'Ahora se resta con el mismo denominador: 9/12 - 4/12 = 5/12.'
+  errores_comunes:
+  - causa: Buscó mal un denominador común y terminó restando con denominadores que no correspondían.
+    respuesta: 2/7
+    retroalimentacion: Para restar fracciones necesitas que tengan el mismo denominador. Luego sí puedes
+      restar los numeradores.
+  - causa: Sumó en vez de sustracción (hizo 3/4 + 1/3).
+    respuesta: 6/7
+    retroalimentacion: 'Recuerda: aquí dicen cuánto tomaron, entonces corresponde restar lo que se tomó
+      a lo que se tenía.'
+  - causa: Restó numeradores y denominadores sin igualarlos primero (3 - 1 y 4 - 3).
+    respuesta: 2/4
+    retroalimentacion: Primero se igualan los denominadores. No se puede restar directamente numerador
+      con numerador si los denominadores son distintos.
+  pistas:
+  - 'Piensa en cuánto tenían al comienzo y cuánto se usó después: es una sustracción de fracciones.'
+  - Convierte ambas fracciones para que tengan el mismo denominador y recién ahí resta.
+  - Completa la resta entre fracciones equivalentes y entrega la fracción final ya simplificada.
+  lote_generacion: llm-20261209-0309
+  version_prompt: gen-v4
+  veredicto_triaje: ok
+  revisado_por: Benjamín Ayala (con pre-revisión IA)
+  revisado_en: '2026-12-09T01:05:07.434225-03:00'
+- id: 978cc5bd-0bff-4907-8501-9b3e4f2d0d31
+  unidad_id: 5B-OA13
+  nivel: 1
+  enunciado: Benjamín cocina en la casa y prepara una ensalada. En un recipiente tiene 3/4 de kilo de
+    verduras. Luego agrega 1/2 kilo más. ¿Cuánto pesa la mezcla de verduras en total?
+  formato_respuesta: fraccion
+  respuesta_final: 5/4
+  regla_validacion:
+    aceptaEquivalentes: true
+  solucion_referencia:
+  - 'Benjamín debe sumar las cantidades de verduras: 3/4 + 1/2.'
+  - 'Se busca un denominador común para poder sumar: 1/2 = 2/4.'
+  - 'Ahora se suma con el mismo denominador: 3/4 + 2/4 = 5/4.'
+  errores_comunes:
+  - causa: Suma los numeradores pero olvida el denominador común y cree que solo se suman las fracciones
+      con el mismo número de arriba.
+    respuesta: 2/4
+    retroalimentacion: Recuerda que para sumar fracciones debes tener el mismo denominador.
+  - causa: Convierte 3/4 y 1/2 a decimales y luego suma mal, confundiendo el resultado final con 1 entero.
+    respuesta: 4/4
+    retroalimentacion: 'Puedes usar denominador común: así evitas confusiones al sumar fracciones.'
+  - causa: Cambia los denominadores sin ajustar los numeradores correctamente al buscar un denominador
+      común.
+    respuesta: 3/6
+    retroalimentacion: Si cambias el denominador, también debes ajustar el numerador para que la fracción
+      no cambie.
+  pistas:
+  - Para responder, debes juntar (sumar) lo que Benjamín ya tiene con lo que agrega.
+  - Primero, convierte las fracciones para que tengan el mismo denominador antes de sumarlas.
+  - Suma los numeradores ya con el mismo denominador; te quedará una fracción que está un paso de tu respuesta
+    final.
+  lote_generacion: llm-20261209-0309
+  version_prompt: gen-v4
+  veredicto_triaje: ok
+  revisado_por: Benjamín Ayala (con pre-revisión IA)
+  revisado_en: '2026-12-09T01:05:07.435226-03:00'
+- id: 9d8b48fc-a19d-46ac-94d7-cc300c0e2ccf
+  unidad_id: 5B-OA13
+  nivel: 1
+  enunciado: Martina fue al almacén del barrio. Para hacer un almuerzo, compró 2,5 kilos de papas y luego
+    1,25 kilos de zapallo. ¿Cuántos kilos de verduras en total compró Martina?
+  formato_respuesta: numerico
+  respuesta_final: 3,75
+  regla_validacion:
+    aceptaEquivalentes: true
+  solucion_referencia:
+  - 'Se suman las cantidades de kilos comprados: 2,5 + 1,25 = 3,75.'
+  - 'Como se pide el total de kilos, ese es el resultado: 3,75.'
+  errores_comunes:
+  - causa: Olvida la primera cantidad y solo considera una de las compras.
+    respuesta: 2,25
+    retroalimentacion: 'Revisa que estás sumando las dos compras: las papas y el zapallo.'
+  - causa: Suma los decimales de forma incompleta (por ejemplo, suma solo 0,5 + 0,25).
+    respuesta: 2,75
+    retroalimentacion: Al sumar, asegúrate de sumar todos los números decimales juntos, no solo una parte.
+  - causa: Se equivoca al poner el punto y la coma en la suma de decimales.
+    respuesta: 3,50
+    retroalimentacion: Mantén las cifras decimales alineadas y no cambies la coma al resultado.
+  pistas:
+  - Junta lo que compró Martina de papas con lo que compró de zapallo.
+  - Empieza sumando los kilos de papas con los kilos de zapallo.
+  - Termina realizando la suma para obtener el total de kilos.
+  lote_generacion: llm-20261209-0309
+  version_prompt: gen-v4
+  veredicto_triaje: ok
+  revisado_por: Benjamín Ayala (con pre-revisión IA)
+  revisado_en: '2026-12-09T01:05:07.439225-03:00'
+- id: 15539848-e63f-4642-897f-a593b35d7865
+  unidad_id: 5B-OA13
+  nivel: 2
+  enunciado: Catalina está en la cocina. Para preparar una salsa, usa 3/5 de litro de tomates y después
+    agrega 1/4 de litro de agua. ¿Cuánta cantidad total de líquido tiene ahora Catalina?
+  formato_respuesta: fraccion
+  respuesta_final: 17/20
+  regla_validacion:
+    aceptaEquivalentes: true
+  solucion_referencia:
+  - 'Convierte las fracciones a un mismo denominador: 3/5 = 12/20.'
+  - 'Convierte la otra fracción a ese denominador: 1/4 = 5/20.'
+  - 'Suma las fracciones: 12/20 + 5/20 = 17/20.'
+  errores_comunes:
+  - causa: Suma los numeradores y los denominadores por error, como si fueran números normales.
+    respuesta: 14/9
+    retroalimentacion: En la suma de fracciones no se suman denominadores. Primero deben quedar con el
+      mismo denominador.
+  - causa: Cambia el denominador sin ajustar el numerador (por ejemplo, intenta simplificar o igualar
+      denominadores de forma incorrecta).
+    respuesta: 3/9
+    retroalimentacion: Si cambias el denominador, debes multiplicar también el numerador por el mismo
+      número.
+  - causa: Copia mal una fracción equivalente al convertir (equivale 1/4 a una fracción con el denominador
+      20, pero con un número incorrecto).
+    respuesta: 11/20
+    retroalimentacion: 'Revisa la conversión a denominador 20: 1/4 debe quedar con el numerador correcto
+      para poder sumar bien.'
+  pistas:
+  - Para resolver, junta las dos cantidades, pero antes haz que tengan el mismo denominador.
+  - Empieza por escribir 3/5 como una fracción equivalente con el mismo denominador que usarás para sumar.
+  - Luego convierte 1/4 al mismo denominador y recién ahí realiza la suma final.
+  lote_generacion: llm-20261208-2135
+  version_prompt: gen-v2
+  veredicto_triaje: ok
+  revisado_por: Ivan Diaz (con pre-revisión IA)
+  revisado_en: '2026-12-09T00:06:58.439186-03:00'
+- id: f0681106-2a5a-4e5f-9fa8-d475c85df0cd
+  unidad_id: 5B-OA13
+  nivel: 2
+  enunciado: En el cumpleaños de Benjamín, él tenía 3,7 L de jugo. Para la fiesta agregó 1,2 L más, pero
+    después tuvo que sacar 0,5 L para otra bebida. ¿Cuántos litros de jugo quedaron al final?
+  formato_respuesta: numerico
+  respuesta_final: 4,4
+  regla_validacion:
+    aceptaEquivalentes: true
+  solucion_referencia:
+  - 'Se suman los litros que tenía y lo que agregó: 3,7 + 1,2 = 4,9.'
+  - 'Se hace la sustracción de lo que sacó: 4,9 - 0,5 = 4,4.'
+  errores_comunes:
+  - causa: Olvidó restar lo que sacaron para otra bebida.
+    respuesta: 4,9
+    retroalimentacion: 'Recuerda que al final no solo se suma: también hay que hacer la sustracción de
+      lo que se quitó.'
+  - causa: Suma los decimales como si fueran enteros y luego ajusta mal el lugar del decimal.
+    respuesta: 5,0
+    retroalimentacion: 'Fíjate en la coma: al sumar y restar, los decimales deben quedar en el mismo nivel
+      (décimas con décimas).'
+  - causa: Restó al valor inicial en vez de restar al total ya sumado (usó el orden incorrecto).
+    respuesta: 4,0
+    retroalimentacion: Primero junta lo que tenía con lo que agregó, y recién después réstale lo que sacaron.
+  pistas:
+  - Piensa que hay que juntar lo que tenía con lo que agregó, y después quitar lo que sacó.
+  - Primero haz la suma de los litros de jugo que tenía Benjamín más los que agregó.
+  - 'Al final, realiza la sustracción: al total que quedó después de la suma, réstale lo que sacaron.'
+  lote_generacion: llm-20261209-0309
+  version_prompt: gen-v4
+  veredicto_triaje: ok
+  revisado_por: Benjamín Ayala (con pre-revisión IA)
+  revisado_en: '2026-12-09T01:05:07.440226-03:00'
+- id: 95048ac3-af4d-4cc7-a9f4-ceed0e31b315
+  unidad_id: 5B-OA13
+  nivel: 2
+  enunciado: Catalina va a alentar en un partido de fútbol con una botella que tiene 2,5 litros de bebida.
+    En el primer tiempo toma 0,75 litros. En el entretiempo le alcanza una bebida nueva de 0,6 litros.
+    ¿Cuánta bebida le queda en total después del entretiempo?
+  formato_respuesta: numerico
+  respuesta_final: 2,35
+  regla_validacion:
+    aceptaEquivalentes: true
+  solucion_referencia:
+  - 'Primero, calcula lo que queda después de tomar en el primer tiempo: 2,5 - 0,75 = 1,75 litros.'
+  - 'Luego, suma la bebida nueva del entretiempo: 1,75 + 0,6 = 2,35 litros.'
+  errores_comunes:
+  - causa: Sumó en vez de restar lo que Catalina tomó en el primer tiempo.
+    respuesta: 3,85
+    retroalimentacion: 'Recuerda: lo que ella tomó disminuye la cantidad, por eso corresponde una sustracción.'
+  - causa: Restó también la bebida nueva como si fuera otra cosa que se tomó.
+    respuesta: 1,15
+    retroalimentacion: La bebida nueva del entretiempo se agrega, no se quita.
+  - causa: Solo consideró lo que quedó tras tomar en el primer tiempo y no sumó la bebida nueva.
+    respuesta: 1,75
+    retroalimentacion: 'Después del entretiempo hay otra cantidad: debes sumar esa bebida nueva al resto.'
+  pistas:
+  - Primero identifica qué cantidad se resta y qué cantidad se suma para saber lo que queda.
+  - Después, resta a lo que tenía la bebida que tomó en el primer tiempo.
+  - Al resultado de esa resta, súmale la bebida nueva del entretiempo.
+  lote_generacion: llm-20261209-0309
+  version_prompt: gen-v4
+  veredicto_triaje: ok
+  revisado_por: Benjamín Ayala (con pre-revisión IA)
+  revisado_en: '2026-12-09T01:05:07.444738-03:00'
+- id: d242d278-ac13-4531-8b56-63970650bdac
+  unidad_id: 5B-OA13
+  nivel: 2
+  enunciado: En la tienda de deportes, Martina compra cinta elástica de 1/3 metro y otra de 2/5 de metro.
+    Para amarrar una parte, usa 1/4 de metro. ¿Cuánta cinta elástica le queda en total, en metros?
+  formato_respuesta: fraccion
+  respuesta_final: 29/60
+  regla_validacion:
+    aceptaEquivalentes: true
+  solucion_referencia:
+  - 'Convierte para poder sumar y restar con el mismo denominador: 1/3 = 20/60, 2/5 = 24/60 y 1/4 = 15/60.'
+  - 'Suma las dos cintas compradas: 20/60 + 24/60 = 44/60.'
+  - 'Resta lo que usó: 44/60 - 15/60 = 29/60.'
+  errores_comunes:
+  - causa: Restó directamente 1/4 solo a 1/3, sin sumar antes la otra cinta.
+    respuesta: 15/60
+    retroalimentacion: Primero debes juntar las dos cantidades compradas y recién después restar lo que
+      usaste.
+  - causa: Olvidó hacer la sustracción y dejó solo la suma de las cintas compradas.
+    respuesta: 44/60
+    retroalimentacion: El problema pide lo que queda, así que después de sumar debes restar la parte que
+      Martina usó.
+  - causa: Al restar, usó un denominador incorrecto al pasar a fracciones equivalentes.
+    respuesta: 29/15
+    retroalimentacion: Para sumar y restar fracciones debes usar el mismo denominador en todos los términos.
+  pistas:
+  - Primero junta lo que Martina compró y después resta lo que usó.
+  - Suma las cintas usando un denominador común antes de continuar.
+  - Luego de sumar, réstale la fracción que Martina utilizó para amarrar, y queda una fracción final.
+  lote_generacion: llm-20261209-0309
+  version_prompt: gen-v4
+  veredicto_triaje: ok
+  revisado_por: Benjamín Ayala (con pre-revisión IA)
+  revisado_en: '2026-12-09T01:05:07.444738-03:00'
+- id: 25d3dafb-5444-42e8-a24e-eb79ffdc4928
+  unidad_id: 5B-OA6
+  nivel: 1
+  enunciado: En la cocina, el curso de 5° básico compra ingredientes para una once. Compran chocolate
+    a $7.250 y manjar a $3.600. Si pagan con una tarjeta y quieren saber el total a pagar, ¿cuánto deben
+    pagar en pesos en total por el chocolate y el manjar?
+  formato_respuesta: numerico
+  respuesta_final: '10850'
+  regla_validacion:
+    aceptaEquivalentes: true
+  solucion_referencia:
+  - 'Suma el costo del chocolate y del manjar: $7.250 + $3.600 = $10.850.'
+  - El total a pagar es $10.850.
+  errores_comunes:
+  - causa: Sumar mal los pesos del manjar al chocolate.
+    respuesta: '10750'
+    retroalimentacion: Revisa la cifra de miles y cientos del segundo precio antes de sumar.
+  - causa: Confundir el precio del manjar y sumar una cifra equivocada.
+    respuesta: '11850'
+    retroalimentacion: Verifica que estés usando exactamente los valores que aparecen en el problema.
+  - causa: Hacer una sustracción en vez de una suma.
+    respuesta: '3850'
+    retroalimentacion: Como son dos compras, se deben sumar los precios, no restarlos.
+  pistas:
+  - Piensen en dos compras que se juntan para formar un solo total en pesos.
+  - Primero calculen el costo de agregar el chocolate al manjar.
+  - Ya pueden obtener el total con una sola suma; luego den la respuesta final.
+  lote_generacion: llm-20261208-2135
+  version_prompt: gen-v2
+  veredicto_triaje: ok
+  revisado_por: Benjamín Ayala (con pre-revisión IA)
+  revisado_en: '2026-12-09T00:06:57.115909-03:00'
+- id: 72f645d4-238e-4b3f-9b74-76c284a81795
+  unidad_id: 5B-OA6
+  nivel: 1
+  enunciado: En un partido de fútbol, la profesora Paz compra bebidas para su equipo. Consigue 8 bebidas
+    a $1.250 cada una y, además, 3 sándwiches a $2.400 cada uno. Paga con una tarjeta y quiere saber cuánto
+    gastó en total en pesos. ¿Cuánto pagó en total?
+  formato_respuesta: numerico
+  respuesta_final: '17200'
+  regla_validacion:
+    aceptaEquivalentes: true
+  solucion_referencia:
+  - 'Calcula el costo de las bebidas: 8 × 1.250 = 10.000.'
+  - 'Calcula el costo de los sándwiches: 3 × 2.400 = 7.200.'
+  - 'Suma todo para el total: 10.000 + 7.200 = 17.200.'
+  errores_comunes:
+  - causa: Sumar sin multiplicar una de las cantidades.
+    respuesta: '14300'
+    retroalimentacion: 'Recuerda que el precio se repite: primero debes multiplicar la cantidad por el
+      valor de cada uno, y luego recién sumar.'
+  - causa: Agregar un cero de más al resultado de una multiplicación o al total.
+    respuesta: '172000'
+    retroalimentacion: Fíjate en el tamaño de los números. Si cambias un cero, el total puede quedar diez
+      veces más grande.
+  - causa: Sacar la diferencia en vez de sumar los dos gastos.
+    respuesta: '16000'
+    retroalimentacion: Como son dos compras distintas, corresponde hacer una suma para obtener el gasto
+      total.
+  pistas:
+  - 'Piensa en dos compras distintas: bebidas y sándwiches, y luego júntalas con una suma.'
+  - Primero calcula cuánto cuestan todas las bebidas multiplicando la cantidad por el precio de cada una.
+  - Después calcula el costo de los sándwiches y, al final, súmalos con lo de las bebidas para llegar
+    al total.
+  lote_generacion: llm-20261208-2150
+  version_prompt: gen-v2
+  veredicto_triaje: ok
+  revisado_por: Benjamín Ayala (con pre-revisión IA)
+  revisado_en: '2026-12-09T00:06:57.116911-03:00'
+- id: 78151832-e53d-42c2-8713-ba36510c840f
+  unidad_id: 5B-OA6
+  nivel: 1
+  enunciado: Josefa va al partido de fútbol y compra comida en el estadio. Paga con tarjeta para obtener
+    3 bebidas, cada una cuesta $2.900, y además compra 2 porciones de completos, a $4.500 cada una. ¿Cuánto
+    debe pagar en total?
+  formato_respuesta: numerico
+  respuesta_final: '17700'
+  regla_validacion:
+    aceptaEquivalentes: true
+  solucion_referencia:
+  - 'Costo de las bebidas: 3 × $2.900 = $8.700.'
+  - 'Costo de los completos: 2 × $4.500 = $9.000.'
+  - 'Total a pagar: $8.700 + $9.000 = $17.700.'
+  errores_comunes:
+  - causa: Suma mal los totales de bebidas y completos, confundiendo un valor.
+    respuesta: '12200'
+    retroalimentacion: Revisa el costo de las bebidas y el costo de los completos por separado, y luego
+      súmalos.
+  - causa: Usa división en vez de multiplicación al calcular una cantidad (por ejemplo, calcula con 1
+      bebida en vez de 3).
+    respuesta: '13200'
+    retroalimentacion: 'Recuerda: si dice “cada una cuesta” y hay varias, se multiplica por la cantidad.'
+  - causa: Redondea montos (por ejemplo, cambia $9.000 por $8.000 o $8.700 por $8.000) antes de sumar.
+    respuesta: '17000'
+    retroalimentacion: 'No redondees: usa exactamente los valores con punto de miles como aparecen.'
+  pistas:
+  - 'Piensa en dos compras: bebidas y completos. Calcula cuánto cuesta cada una y después suma.'
+  - Primero calcula el costo total de las bebidas usando multiplicación.
+  - Luego suma el costo de las bebidas con el costo de los completos para obtener el total.
+  lote_generacion: llm-20261208-2150
+  version_prompt: gen-v2
+  veredicto_triaje: ok
+  revisado_por: Benjamín Ayala (con pre-revisión IA)
+  revisado_en: '2026-12-09T00:06:57.118909-03:00'
+- id: a02ba184-f67d-45cf-8230-bac77b610709
+  unidad_id: 5B-OA6
+  nivel: 1
+  enunciado: Agustina fue al parque a comprar un vaso de jugo. En la entrada del puesto le dijeron que
+    el jugo cuesta $4.750. Ella tenía $10.000 y pagó con billete. ¿Cuánto dinero le devolvieron después
+    de pagar el jugo?
+  formato_respuesta: numerico
+  respuesta_final: '5250'
+  regla_validacion:
+    aceptaEquivalentes: true
+  solucion_referencia:
+  - 'Calcula la devolución con una sustracción: $10.000 - $4.750 = $5.250.'
+  - 'Compara el resultado para ver si es razonable: le sobra $5.250.'
+  errores_comunes:
+  - causa: Hizo la sustracción pero omitió un cero al final.
+    respuesta: '525'
+    retroalimentacion: Revisa que estés usando todos los ceros de los miles en los precios y en el dinero
+      inicial.
+  - causa: Confundió la devolución con el precio del jugo.
+    respuesta: '4750'
+    retroalimentacion: La devolución es lo que queda después de pagar, no lo que cuesta lo que compró.
+  - causa: En vez de sustracción, sumó el dinero y el precio del jugo.
+    respuesta: '15000'
+    retroalimentacion: 'Recuerda: para saber cuánto devuelven se usa sustracción (quitar el precio al
+      dinero que tenía).'
+  pistas:
+  - 'Piensa en dos cantidades: el dinero que Agustina tenía y el precio del jugo; la devolución se obtiene
+    al quitar el precio.'
+  - Primero, haz la sustracción con el dinero que tenía Agustina menos lo que cuesta el jugo.
+  - Con ese resultado ya sabrás cuánto dinero le devolvieron (falta solo escribir el número final).
+  lote_generacion: llm-20261208-2150
+  version_prompt: gen-v2
+  veredicto_triaje: ok
+  revisado_por: Benjamín Ayala (con pre-revisión IA)
+  revisado_en: '2026-12-09T00:06:57.119907-03:00'
+- id: ecba62a0-00ea-4446-983b-c66bd7c81330
+  unidad_id: 5B-OA6
+  nivel: 2
+  enunciado: En la feria, un grupo de amigos compra completos para después de jugar. Carlos tiene $50.000.
+    Gastan $12.500 en completos y $7.800 en jugos. Si Carlos paga con su dinero todo lo de la feria, ¿cuánto
+    dinero le queda a Carlos después de comprar?
+  formato_respuesta: numerico
+  respuesta_final: '29700'
+  regla_validacion:
+    aceptaEquivalentes: true
+  solucion_referencia:
+  - 'Primero calcula el total gastado en la feria: $12.500 + $7.800 = $20.300.'
+  - 'Ahora usa la sustracción para saber lo que queda: $50.000 - $20.300 = $29.700.'
+  - Como Carlos tiene $29.700 en su poder, la respuesta es $29.700.
+  errores_comunes:
+  - causa: Sumar los gastos pero equivocarse al restar (confunde el total gastado).
+    respuesta: '31800'
+    retroalimentacion: Recuerda que primero debes sumar $12.500 y $7.800 para obtener el gasto total,
+      y luego restar ese total a $50.000.
+  - causa: Restar de forma incorrecta al escribir una cifra mal (error en la sustracción).
+    respuesta: '26200'
+    retroalimentacion: Revisa la sustracción con cuidado, especialmente los miles y los cientos. Puedes
+      hacer la cuenta por partes para no equivocarte.
+  - causa: Olvidar la sustracción y responder con el dinero inicial.
+    respuesta: '50000'
+    retroalimentacion: 'El problema pide cuánto queda después de comprar, así que no basta con usar los
+      $50.000: debes considerar lo gastado en completos y jugos.'
+  pistas:
+  - 'Piensa en dos pasos: sumar los gastos de la feria y después hacer una sustracción para encontrar
+    lo que queda.'
+  - Calcula primero cuánto gastaron en total en completos y jugos.
+  - Luego resta el total gastado a $50.000. Te falta un paso para llegar al resultado final.
+  lote_generacion: llm-20261208-2135
+  version_prompt: gen-v2
+  veredicto_triaje: ok
+  revisado_por: Benjamín Ayala (con pre-revisión IA)
+  revisado_en: '2026-12-09T00:06:57.126931-03:00'
+- id: fa0cbc4c-8c9b-4bc5-a23e-78ad8d62f365
+  unidad_id: 5B-OA6
+  nivel: 2
+  enunciado: La profesora Paz fue a una tienda de deportes. Compró 4 camisetas deportivas a $19.500 cada
+    una y además un pantalón deportivo a $24.000. ¿Cuánto pagó en total por la compra?
+  formato_respuesta: numerico
+  respuesta_final: '102000'
+  regla_validacion:
+    aceptaEquivalentes: true
+  solucion_referencia:
+  - 'Costo de las 4 camisetas: 4 × 19.500 = 78.000.'
+  - 'Se suma el pantalón: 78.000 + 24.000 = 102.000.'
+  - El total pagado es $102.000.
+  errores_comunes:
+  - causa: Olvida sumar el precio del pantalón y se queda solo con el costo de las camisetas.
+    respuesta: '78000'
+    retroalimentacion: Primero calculaste bien las camisetas, pero faltó considerar lo que cuesta el pantalón
+      deportivo.
+  - causa: Usa sustracción en vez de suma al juntar camisetas y pantalón.
+    respuesta: '54000'
+    retroalimentacion: Las dos compras se deben sumar para el total. No corresponde restar el precio del
+      pantalón.
+  - causa: Suma primero los precios y luego multiplica por 4.
+    respuesta: '174000'
+    retroalimentacion: Las 4 camisetas se calculan multiplicando primero. Después recién se suma el pantalón.
+  pistas:
+  - 'La compra tiene dos partes: varias camisetas y un pantalón.'
+  - Calcula cuánto cuesta repetir el precio de la camiseta 4 veces.
+  - Ya tienes el costo de las camisetas; ahora falta sumar el precio del pantalón para llegar al total.
+  lote_generacion: llm-20261209-0309
+  version_prompt: gen-v4
+  veredicto_triaje: ok
+  revisado_por: Benjamín Ayala (con pre-revisión IA)
+  revisado_en: '2026-12-09T01:05:07.455484-03:00'
+- id: 859bf69f-f4bf-4c88-a7b0-843037af7fe9
+  unidad_id: 5B-OA6
+  nivel: 2
+  enunciado: Ignacio fue a la feria. Compró 3 bolsas de maní a $1.750 cada una y también compró 2 litros
+    de jugo a $1.200 el litro. ¿Cuánto pagó en total por su compra?
+  formato_respuesta: numerico
+  respuesta_final: '7650'
+  regla_validacion:
+    aceptaEquivalentes: true
+  solucion_referencia:
+  - 'Costo del maní: 3 × 1.750 = 5.250.'
+  - 'Costo del jugo: 2 × 1.200 = 2.400.'
+  - 'Total pagado: 5.250 + 2.400 = 7.650.'
+  errores_comunes:
+  - causa: Se calculó solo el costo del maní y se olvidó sumar el jugo.
+    respuesta: '5250'
+    retroalimentacion: 'Recuerda que en la compra hay dos cosas: maní y jugo. Hay que sumar todo lo que
+      se pagó.'
+  - causa: Se multiplicó bien el maní, pero se calculó mal el jugo usando 1.200 × 1 en lugar de 1.200
+      × 2.
+    respuesta: '6400'
+    retroalimentacion: El jugo se paga por litros. Verifica cuántos litros compró Ignacio y vuelve a multiplicar.
+  - causa: Se sumó $5.250 + $2.900 por un error al calcular el jugo (por ejemplo, 2 × 1.450).
+    respuesta: '7150'
+    retroalimentacion: Revisa la cuenta del jugo. Multiplica el precio del litro por la cantidad de litros
+      y luego recién suma.
+  pistas:
+  - 'La compra tiene dos gastos: uno por bolsas y otro por litros. Primero calcula cada gasto por separado.'
+  - Calcula cuánto cuestan las 3 bolsas de maní usando una multiplicación.
+  - Ahora suma el costo del maní y el costo del jugo para hallar el total.
+  lote_generacion: llm-20261209-0309
+  version_prompt: gen-v4
+  veredicto_triaje: ok
+  revisado_por: Benjamín Ayala (con pre-revisión IA)
+  revisado_en: '2026-12-09T01:05:07.456664-03:00'
+- id: c9d159ce-a4ad-4fa1-9c43-4cae285b8112
+  unidad_id: 5B-OA6
+  nivel: 2
+  enunciado: En la panadería, Florencia compra 3 medialunas a $1.450 cada una y un queque de $8.500. ¿Cuánto
+    paga en total?
+  formato_respuesta: numerico
+  respuesta_final: '12850'
+  regla_validacion:
+    aceptaEquivalentes: true
+  solucion_referencia:
+  - 'Costo de las medialunas: 3 × $1.450 = $4.350.'
+  - 'Costo total: $4.350 + $8.500 = $12.850.'
+  - Florencia paga $12.850 en total.
+  errores_comunes:
+  - causa: Solo calculó el costo de las 3 medialunas y no sumó el queque.
+    respuesta: '4350'
+    retroalimentacion: Recuerda que en el total se suman todos los productos que compró.
+  - causa: Sumó el precio del queque con 3 más, en vez de multiplicar el precio de la medialuna por 3
+      (confusión entre suma y multiplicación).
+    respuesta: '9150'
+    retroalimentacion: Cuando son “a $… cada una” y hay varias, normalmente se multiplica.
+  - causa: Usó el precio de una sola medialuna en vez de considerar las 3 medialunas.
+    respuesta: '1460'
+    retroalimentacion: Mira cuántas medialunas compró Florencia y usa ese número en el cálculo.
+  pistas:
+  - 'El total se obtiene sumando dos gastos: medialunas y queque.'
+  - Calcula primero cuánto valen las 3 medialunas multiplicando el precio de una por 3.
+  - Después, suma el valor de las medialunas con el precio del queque para encontrar el total.
+  lote_generacion: llm-20261209-0309
+  version_prompt: gen-v4
+  veredicto_triaje: ok
+  revisado_por: Benjamín Ayala (con pre-revisión IA)
+  revisado_en: '2026-12-09T01:05:07.457766-03:00'
+- id: 8136604a-68b9-4165-baed-20bf95c948f3
+  unidad_id: 5B-OA6
+  nivel: 2
+  enunciado: Matías entra a una librería y compra 3 cuadernos. Cada cuaderno cuesta $7.500. Además, compra
+    2 lápices a $1.200 cada uno. Si paga con dinero, ¿cuánto debe pagar Matías en total?
+  formato_respuesta: numerico
+  respuesta_final: '24900'
+  regla_validacion:
+    aceptaEquivalentes: true
+  solucion_referencia:
+  - 'Costo de los cuadernos: 3 × 7.500 = 22.500.'
+  - 'Costo de los lápices: 2 × 1.200 = 2.400.'
+  - 'Total a pagar: 22.500 + 2.400 = 24.900.'
+  errores_comunes:
+  - causa: Sumar los precios como si fueran el total, sin multiplicar por la cantidad que compra.
+    respuesta: '8700'
+    retroalimentacion: Para cada producto debes considerar cuántos compró Matías y calcular el total de
+      ese tipo con una multiplicación.
+  - causa: Multiplicar los lápices por una cantidad que no corresponde (usar 3 en vez de 2).
+    respuesta: '26100'
+    retroalimentacion: Revisa que el precio del lápiz se multiplique por la cantidad de lápices comprados.
+  - causa: Olvidar un cero en el precio de los lápices al multiplicar.
+    respuesta: '22740'
+    retroalimentacion: Asegúrate de usar correctamente el precio completo de cada lápiz antes de hacer
+      la multiplicación.
+  pistas:
+  - 'Matías tiene dos tipos de productos: calcula cuánto cuesta cada tipo según las cantidades y luego
+    suma los totales.'
+  - Primero calcula el costo total de los cuadernos usando una multiplicación.
+  - Después suma el costo de los lápices al costo de los cuadernos para obtener el total.
+  lote_generacion: llm-20261209-0309
+  version_prompt: gen-v4
+  veredicto_triaje: ok
+  revisado_por: Benjamín Ayala (con pre-revisión IA)
+  revisado_en: '2026-12-09T01:05:07.459772-03:00'
+- id: bd048b34-29eb-4882-b19f-475ad8532dde
+  unidad_id: 5B-OA6
+  nivel: 3
+  enunciado: Antonia viaja en micro para visitar a su tía. El pasaje cuesta $12.450 por viaje, y va ida
+    y vuelta. En el camino compra 3 completos a $6.200 cada uno. Antonia tenía $50.000 y, como sobró dinero,
+    se lo entrega a 2 primos por partes iguales. ¿Cuánto le toca a cada primo?
+  formato_respuesta: numerico
+  respuesta_final: '3250'
+  regla_validacion:
+    aceptaEquivalentes: true
+  solucion_referencia:
+  - 'Costo ida y vuelta en micro: 2 × 12.450 = 24.900.'
+  - 'Costo de los 3 completos: 3 × 6.200 = 18.600.'
+  - 'Gasto total: 24.900 + 18.600 = 43.500.'
+  - 'Dinero que sobra: 50.000 - 43.500 = 6.500.'
+  - 'Reparto en partes iguales entre 2 primos: 6.500 ÷ 2 = 3.250.'
+  errores_comunes:
+  - causa: Olvida la ida y vuelta y usa solo un viaje de micro en vez de 2.
+    respuesta: '9475'
+    retroalimentacion: Revisa que el micro se pague por ida y por vuelta, y que ese total sea el que se
+      saca al dinero que tenía.
+  - causa: Hace un reparto sumando 2 en vez de dividir entre los primos.
+    respuesta: '6502'
+    retroalimentacion: Para “por partes iguales” se usa sustracción para el gasto, y luego división para
+      repartir.
+  - causa: Calcula mal los completos, usando 2 completos en lugar de 3.
+    respuesta: '6350'
+    retroalimentacion: Verifica cuántos completos se compraron y multiplica esa cantidad por el precio
+      de cada uno antes de sumar.
+  pistas:
+  - 'Piensa en los gastos: primero calcula el costo del micro y el de los completos, luego cuánto dinero
+    sobra y finalmente reparte en partes iguales.'
+  - 'Calcula el costo del micro porque hay ida y vuelta: usa una multiplicación.'
+  - Cuando tengas el dinero que sobra, divídelo entre 2 primos; falta un paso final.
+  lote_generacion: llm-20261208-2135
+  version_prompt: gen-v2
+  veredicto_triaje: ok
+  revisado_por: Benjamín Ayala (con pre-revisión IA)
+  revisado_en: '2026-12-09T00:06:57.128931-03:00'
+- id: 936d6930-4a5b-4271-8b76-b5de860a2130
+  unidad_id: 5B-OA6
+  nivel: 3
+  enunciado: Joaquín fue al almacén del barrio. Compró 8 empanadas a $3.050 cada una y 4 bebidas a $4.000
+    cada una. Después, con el dinero que le quedó, quiso comprar lápices que cuestan $1.600 cada uno.
+    Joaquín tenía $130.000. ¿Cuántos lápices puede comprar en total?
+  formato_respuesta: numerico
+  respuesta_final: '56'
+  regla_validacion:
+    aceptaEquivalentes: true
+  solucion_referencia:
+  - 'Total de empanadas: 8 × 3.050 = 24.400.'
+  - 'Total de bebidas: 4 × 4.000 = 16.000.'
+  - 'Total de lo que gastó: 24.400 + 16.000 = 40.400.'
+  - 'Dinero que le quedó: 130.000 - 40.400 = 89.600.'
+  - 'Cantidad de lápices: 89.600 ÷ 1.600 = 56.'
+  errores_comunes:
+  - causa: Dividió el dinero total $130.000 por el precio de $1.600, en vez de restar antes las compras.
+    respuesta: '64'
+    retroalimentacion: Primero debes calcular cuánto gastó en empanadas y bebidas, y recién después dividir
+      el dinero que le quedó por el precio de cada lápiz.
+  - causa: Restó mal el total gastado y obtuvo un dinero restante más pequeño, por eso la división dio
+      un número menor.
+    respuesta: '55'
+    retroalimentacion: 'Revisa la sustracción: calcula bien el total gastado con una suma y luego resta
+      ese total al dinero inicial.'
+  - causa: Usó división al revés (dividió el precio del lápiz por el dinero restante).
+    respuesta: '0'
+    retroalimentacion: La cantidad de lápices se obtiene dividiendo el dinero que quedó por el precio
+      de un lápiz, no al revés.
+  pistas:
+  - Piensa que hay gastos antes de comprar lápices, y que al final debes repartir el dinero que sobra
+    en partes iguales.
+  - Primero calcula cuánto cuestan todas las empanadas juntas usando una multiplicación.
+  - Ya con el dinero que te queda, haz la división del dinero restante entre el precio de un lápiz y termina
+    con la cantidad de lápices.
+  lote_generacion: llm-20261208-2135
+  version_prompt: gen-v2
+  veredicto_triaje: ok
+  revisado_por: Benjamín Ayala (con pre-revisión IA)
+  revisado_en: '2026-12-09T00:06:57.133441-03:00'
+- id: d6576986-78c0-4820-883b-c51d4edcc6cf
+  unidad_id: 5B-OA6
+  nivel: 3
+  enunciado: En la cocina, Isidora tiene $58.000. Compra 2 paquetes de avena a $8.450 cada uno y 1 bolsa
+    de frutillas a $6.300. En la caja le descuentan $4.200 por la compra completa. Con el dinero que le
+    queda, reparte el resto en 3 partes iguales para comprar cucharitas. ¿Cuánto le toca a cada parte?
+  formato_respuesta: numerico
+  respuesta_final: '13000'
+  regla_validacion:
+    aceptaEquivalentes: true
+  solucion_referencia:
+  - 'Costo de los 2 paquetes: 2 × 8.450 = 16.900.'
+  - 'Costo de lo comprado en total: 16.900 + 6.300 = 23.200.'
+  - 'Costo con descuento: 23.200 − 4.200 = 19.000.'
+  - 'Dinero que le queda: 58.000 − 19.000 = 39.000.'
+  - 'Reparto en 3 partes iguales: 39.000 ÷ 3 = 13.000.'
+  errores_comunes:
+  - causa: Se calcula el dinero que le queda, pero no se divide en 3 partes iguales.
+    respuesta: '39000'
+    retroalimentacion: Recuerda que la pregunta pide cuánto toca a cada parte, así que falta la división
+      en 3.
+  - causa: Se olvida el descuento de $4.200 y se reparte el total gastado sin considerar la rebaja.
+    respuesta: '11600'
+    retroalimentacion: Antes de calcular el dinero que queda, debes restar el descuento al costo de la
+      compra.
+  - causa: Se descuenta $4.200 al dinero que tenía Isidora, en vez de descontarlo al total de la compra.
+    respuesta: '10200'
+    retroalimentacion: El descuento se aplica a lo que cuesta la compra, y después se descuenta de lo
+      que tenía Isidora.
+  pistas:
+  - Piensa que hay una compra con dos partes, luego un descuento y después un reparto en partes iguales.
+  - Primero calcula cuánto cuesta en total la avena de los 2 paquetes.
+  - Después de hallar el dinero que le queda, divídelo en 3 partes iguales para encontrar lo que toca
+    a cada una.
+  lote_generacion: llm-20261209-0309
+  version_prompt: gen-v4
+  veredicto_triaje: ok
+  revisado_por: Benjamín Ayala (con pre-revisión IA)
+  revisado_en: '2026-12-09T01:05:07.463283-03:00'
+- id: e4164f22-8a5c-49f6-b8ec-0572323e699a
+  unidad_id: 5B-OA6
+  nivel: 3
+  enunciado: En el estadio, Ignacio compra 3 entradas a $7.500 cada una. Después compra 2 bebidas a $1.200
+    cada una. Por llevar el programa del club, le descuentan $2.000 en total. Ignacio tenía $50.000. ¿Cuánto
+    dinero le queda?
+  formato_respuesta: numerico
+  respuesta_final: '27100'
+  regla_validacion:
+    aceptaEquivalentes: true
+  solucion_referencia:
+  - 'Costo de las entradas: 3 × 7.500 = 22.500.'
+  - 'Costo de las bebidas: 2 × 1.200 = 2.400.'
+  - 'Gasto antes del descuento: 22.500 + 2.400 = 24.900.'
+  - 'Gasto con descuento: 24.900 - 2.000 = 22.900.'
+  - 'Dinero que le queda: 50.000 - 22.900 = 27.100.'
+  errores_comunes:
+  - causa: No resta el descuento de $2.000 al gasto total.
+    respuesta: '25100'
+    retroalimentacion: Primero calcula cuánto gastó en entradas y bebidas, pero el descuento también afecta
+      cuánto termina gastando.
+  - causa: Resta el descuento al dinero que tenía, en vez de restarlo al gasto.
+    respuesta: '23100'
+    retroalimentacion: El descuento baja el total que se paga en el estadio; después recién se resta al
+      dinero que tenía.
+  - causa: Calcula mal el costo de las entradas (multiplicación incorrecta).
+    respuesta: '33100'
+    retroalimentacion: 'Revisa la multiplicación de las 3 entradas: el total debe salir de 3 veces el
+      precio de una entrada.'
+  pistas:
+  - 'Piensa en el dinero como una secuencia: primero se calcula lo que compra, luego se aplica el descuento,
+    y al final se resta del dinero que tenía.'
+  - Primero calcula el costo de las 3 entradas multiplicando 3 por el precio de una entrada.
+  - Ya tienes cuánto gastó con descuento; ahora debes encontrar cuánto le queda restando ese gasto al
+    dinero que tenía.
+  lote_generacion: llm-20261209-0309
+  version_prompt: gen-v4
+  veredicto_triaje: ok
+  revisado_por: Benjamín Ayala (con pre-revisión IA)
+  revisado_en: '2026-12-09T01:05:07.464282-03:00'
+- id: 4ce9bde3-4842-4dd9-9a22-970f1163a292
+  unidad_id: 6B-OA2
+  nivel: 1
+  enunciado: En el cumpleaños de Matías, su tía le dio $25.000 para comprar comida y bebida. Matías gastó
+    $13.450 en comida y $6.800 en bebida. ¿Cuánto dinero le queda a Matías, en pesos?
+  formato_respuesta: numerico
+  respuesta_final: '4750'
+  regla_validacion:
+    aceptaEquivalentes: true
+  solucion_referencia:
+  - 'Se calcula cuánto gastó en total: 13.450 + 6.800 = 20.250.'
+  - 'Se calcula lo que queda: 25.000 − 20.250.'
+  - 25.000 − 20.250 = 4.750. Le queda 4.750 pesos.
+  errores_comunes:
+  - causa: Sumó al revés al calcular lo que queda (sumó en vez de restar).
+    respuesta: '19.550'
+    retroalimentacion: 'Para saber lo que queda, no se suma: se debe hacer una sustracción entre lo que
+      tenía y lo que gastó.'
+  - causa: Calculó mal una de las restas parciales al combinar gastos.
+    respuesta: '5.250'
+    retroalimentacion: Primero suma los dos gastos para obtener el total gastado y recién después realiza
+      la sustracción con el dinero inicial.
+  - causa: Olvidó uno de los gastos y restó solo la comida.
+    respuesta: '3.450'
+    retroalimentacion: 'No puedes restar una sola parte: debes considerar comida y bebida sumándolas antes
+      de restar.'
+  pistas:
+  - Primero calcula el total de dinero gastado y luego descuenta ese total del dinero que Matías tenía.
+  - Suma lo que gastó en comida y en bebida para obtener el total gastado.
+  - Ahora resta el total gastado al dinero inicial de Matías y tendrás el dinero que queda.
+  lote_generacion: llm-20261208-2135
+  version_prompt: gen-v2
+  veredicto_triaje: ok
+  revisado_por: Ivan Diaz (con pre-revisión IA)
+  revisado_en: '2026-12-09T00:06:58.453281-03:00'
+- id: 21e429f5-030f-465e-a8ee-30a63af31e12
+  unidad_id: 6B-OA2
+  nivel: 1
+  enunciado: Tomás comienza el día con $10.000 en efectivo. En su viaje en micro, compra 3 pasajes de
+    $1.450 cada uno. ¿Cuánto dinero le queda después de pagar los pasajes?
+  formato_respuesta: numerico
+  respuesta_final: '5650'
+  regla_validacion:
+    aceptaEquivalentes: true
+  solucion_referencia:
+  - 'Se calcula cuánto paga por los pasajes: 3 × 1.450 = 4.350.'
+  - 'Se calcula lo que queda: 10.000 − 4.350 = 5.650.'
+  - 'Se responde con la cantidad de dinero que le queda: le quedan 5.650 pesos.'
+  errores_comunes:
+  - causa: Restar pero calcular mal el total gastado (usó 3 × 1.150 en vez de 3 × 1.450).
+    respuesta: '6500'
+    retroalimentacion: Primero debes multiplicar correctamente el precio del pasaje por la cantidad de
+      pasajes, y después recién restar.
+  - causa: Sumar en vez de restar al final.
+    respuesta: '14350'
+    retroalimentacion: 'Como ya pagó los pasajes, la operación final es una sustracción: se resta lo gastado
+      al dinero que tenía.'
+  - causa: Olvidar la sustracción y quedarse con el total gastado.
+    respuesta: '4350'
+    retroalimentacion: La pregunta pide cuánto dinero le queda, no cuánto gastó. Después del gasto debes
+      restar al total que tenía.
+  pistas:
+  - Primero calcula el total de dinero que Tomás gasta en los pasajes; luego lo descuentas del dinero
+    que tenía.
+  - Multiplica la cantidad de pasajes por el precio de cada pasaje para obtener el total gastado.
+  - Tomás tenía 10.000 pesos. Ahora descuéntale lo que gastó en los pasajes (termina con una sustracción).
+  lote_generacion: llm-20261209-0309
+  version_prompt: gen-v4
+  veredicto_triaje: ok
+  revisado_por: Ivan Diaz (con pre-revisión IA)
+  revisado_en: '2026-12-09T01:05:08.706840-03:00'
+- id: c3df3345-3fe1-422f-a53b-46950d060ad3
+  unidad_id: 6B-OA2
+  nivel: 1
+  enunciado: Josefa fue al quiosco del colegio. Tenía $15.000. Compró un sándwich de $6.800 y un jugo
+    de $2.450. ¿Cuánto dinero le quedó después de pagar?
+  formato_respuesta: numerico
+  respuesta_final: '5750'
+  regla_validacion:
+    aceptaEquivalentes: true
+  solucion_referencia:
+  - 'Se suma lo que compró: 6.800 + 2.450 = 9.250.'
+  - 'Se resta el total a lo que tenía: 15.000 − 9.250 = 5.750. Le quedó 5.750 pesos.'
+  errores_comunes:
+  - causa: Sumó los precios de las compras y no restó el total a lo que tenía.
+    respuesta: '9.250'
+    retroalimentacion: Primero calcula cuánto pagó en total y después busca cuánto le quedó restando.
+  - causa: Restó solo el precio del sándwich y olvidó sumar el jugo.
+    respuesta: '8.200'
+    retroalimentacion: Antes de restar, debes considerar el costo de las dos compras.
+  - causa: 'Hizo la operación al revés: restó el total y luego sumó mal, como si sumara al final en vez
+      de descontar todo.'
+    respuesta: '14.050'
+    retroalimentacion: 'Revisa el orden: se suma el total gastado y luego se resta a lo que tenía.'
+  pistas:
+  - Primero calcula cuánto pagó Josefa por sus dos compras; después compara con el dinero que tenía.
+  - Calcula el total gastado sumando el precio del sándwich y el del jugo.
+  - Josefa pagó 9.250 pesos en total; ahora falta hacer la sustracción con 15.000 para saber cuánto le
+    quedó.
+  lote_generacion: llm-20261209-0309
+  version_prompt: gen-v4
+  veredicto_triaje: ok
+  revisado_por: Ivan Diaz (con pre-revisión IA)
+  revisado_en: '2026-12-09T01:05:08.713352-03:00'
+- id: 4bc6add3-3e4e-4a4c-9ab7-42313a18d25a
+  unidad_id: 6B-OA2
+  nivel: 1
+  enunciado: En un paseo al parque, Vicente tenía 9.000 pesos. En la feria compra un globo por 2.650 pesos
+    y un jugo por 1.350 pesos. ¿Cuántos pesos le quedan a Vicente después de sus compras?
+  formato_respuesta: numerico
+  respuesta_final: '5000'
+  regla_validacion:
+    aceptaEquivalentes: true
+  solucion_referencia:
+  - 'Se suma el costo de lo que compra: 2.650 + 1.350 = 4.000.'
+  - 'Se resta al dinero que tenía: 9.000 − 4.000 = 5.000. Le quedan 5.000 pesos.'
+  errores_comunes:
+  - causa: Resta los precios entre sí en vez de sumarlos.
+    respuesta: '7700'
+    retroalimentacion: Primero debes calcular cuánto gastó en total sumando el precio del globo y el del
+      jugo.
+  - causa: Después de sumar los precios, suma ese resultado en vez de restarlo al dinero que tenía.
+    respuesta: '14000'
+    retroalimentacion: Como ya gastó dinero, corresponde restar lo total gastado a lo que tenía.
+  - causa: Resta solo una compra y luego suma la otra, en vez de restar ambas compras al total.
+    respuesta: '7700'
+    retroalimentacion: 'El dinero que gastó se quita: al final todo gasto debe restarse al dinero inicial.'
+  pistas:
+  - Calcula el total de dinero gastado y luego descuenta ese total del dinero que Vicente tenía.
+  - Primero suma los precios del globo y del jugo para obtener el total gastado.
+  - 'Ya tienes cuánto gastó: ahora te falta restarlo al dinero que tenía Vicente.'
+  lote_generacion: llm-20261209-0309
+  version_prompt: gen-v4
+  veredicto_triaje: ok
+  revisado_por: Ivan Diaz (con pre-revisión IA)
+  revisado_en: '2026-12-09T01:05:08.715352-03:00'
+- id: 18aad822-c404-4cf4-83a5-62f38c6aa3f2
+  unidad_id: 6B-OA2
+  nivel: 2
+  enunciado: En una tienda de deportes, el curso de 5° básico compra 3 pelotas de básquet a $12.500 cada
+    una. Luego compra 2 cuerdas para saltar a $8.200 cada una. Si pagan todo en la caja, ¿cuánto deben
+    pagar en total en pesos?
+  formato_respuesta: numerico
+  respuesta_final: '53900'
+  regla_validacion:
+    aceptaEquivalentes: true
+  solucion_referencia:
+  - 'Se calcula el costo de las 3 pelotas: 3 × 12.500 = 37.500.'
+  - 'Se calcula el costo de las 2 cuerdas: 2 × 8.200 = 16.400.'
+  - 'Se suma todo: 37.500 + 16.400 = 53.900. Se deben pagar 53.900 pesos.'
+  errores_comunes:
+  - causa: Olvida una de las compras al sumar, restando sin querer al final (o usando solo una parte del
+      total).
+    respuesta: '43000'
+    retroalimentacion: Revisa que hayas sumado el total de pelotas y el total de cuerdas antes de dar
+      la respuesta.
+  - causa: Suma los precios de pelotas y cuerdas sin multiplicar por la cantidad correcta.
+    respuesta: '56500'
+    retroalimentacion: Primero debes calcular cuánto cuestan las 3 pelotas y cuánto cuestan las 2 cuerdas
+      por separado, usando multiplicación.
+  - causa: Hace una sustracción en lugar de una suma al final, confundiendo las operaciones.
+    respuesta: '51900'
+    retroalimentacion: Al final corresponde sumar ambos costos (pelotas y cuerdas). No se deben restar.
+  pistas:
+  - 'Primero busca el total de lo que se compra en cada tipo: pelotas y cuerdas; luego une ambos totales
+    con una suma.'
+  - 'Calcula el total de las pelotas: 3 pelotas de $12.500.'
+  - Finalmente suma el costo total de pelotas con el costo total de cuerdas para obtener el total a pagar.
+  lote_generacion: llm-20261208-2150
+  version_prompt: gen-v2
+  veredicto_triaje: ok
+  revisado_por: Ivan Diaz (con pre-revisión IA)
+  revisado_en: '2026-12-09T00:06:58.464874-03:00'
+- id: 0099d53b-9511-4b0b-93ec-c66dd20a81e9
+  unidad_id: 6B-OA2
+  nivel: 2
+  enunciado: En el almacén del barrio, Florencia compra 3 bolsas de arroz de $12.500 cada una y 2 paquetes
+    de fideos de $3.600 cada uno. Paga con $100.000. ¿Cuánto dinero le devuelven en pesos con punto de
+    miles?
+  formato_respuesta: numerico
+  respuesta_final: '55300'
+  regla_validacion:
+    aceptaEquivalentes: true
+  solucion_referencia:
+  - 'Se calcula el total del arroz: 3 × 12.500 = 37.500.'
+  - 'Se calcula el total de los fideos: 2 × 3.600 = 7.200.'
+  - 'Se suma para saber cuánto gastó: 37.500 + 7.200 = 44.700.'
+  - 'Se calcula el vuelto: 100.000 − 44.700 = 55.300.'
+  errores_comunes:
+  - causa: Suma incorrecta del total gastado (confunde los totales o se equivoca al sumar).
+    respuesta: '57.300'
+    retroalimentacion: 'Revisa la sustracción: primero debes sumar correctamente cuánto gastó Florencia
+      antes de restar al pago.'
+  - causa: Olvida hacer la sustracción y entrega solo lo gastado.
+    respuesta: '44.700'
+    retroalimentacion: El vuelto se obtiene restando el gasto al dinero que pagó. No es lo mismo cuánto
+      compró que cuánto le devolvieron.
+  - causa: Usa mal una multiplicación (por ejemplo, multiplica el precio del arroz por 2 en vez de 3).
+    respuesta: '50.000'
+    retroalimentacion: 'Verifica cada multiplicación: el total depende de cuántas bolsas y paquetes compró,
+      no solo del precio.'
+  pistas:
+  - Piensa en calcular cuánto se gasta en total con multiplicaciones y una suma, y después resta ese total
+    al dinero que pagó.
+  - Primero calcula el gasto del arroz con una multiplicación (cantidad de bolsas por el precio de cada
+    bolsa).
+  - 'Ya tienes parte del gasto: ahora completa sumando el resto y luego resta al total que pagó Florencia
+    para encontrar el vuelto.'
+  lote_generacion: llm-20261208-2150
+  version_prompt: gen-v2
+  veredicto_triaje: ok
+  revisado_por: Ivan Diaz (con pre-revisión IA)
+  revisado_en: '2026-12-09T00:06:58.466873-03:00'
+- id: 33e07f5d-a300-4ab8-a53a-de25050fe1ee
+  unidad_id: 6B-OA2
+  nivel: 2
+  enunciado: En la kermés del colegio, el curso de 5° básico compró para 18 compañeros. Cada compañero
+    compró 2 choripanes de $1.950 y 1 bebida de $2.700. ¿Cuánto dinero en total se gastó en la compra?
+  formato_respuesta: numerico
+  respuesta_final: '118800'
+  regla_validacion:
+    aceptaEquivalentes: true
+  solucion_referencia:
+  - 'Se calcula el valor de 2 choripanes por compañero: 2 × 1.950 = 3.900.'
+  - 'Se suma el valor de los 2 choripanes con el de la bebida: 3.900 + 2.700 = 6.600.'
+  - 'Se multiplica por la cantidad de compañeros: 6.600 × 18 = 118.800. Se gastó $118.800 en total.'
+  errores_comunes:
+  - causa: Multiplicar solo la bebida por la cantidad de compañeros en vez de sumar con los choripanes.
+    respuesta: '52.500'
+    retroalimentacion: 'Recuerda que se deben sumar los valores: primero choripanes con bebida, y recién
+      después multiplicar por la cantidad de compañeros.'
+  - causa: 'Multiplicar mal los choripanes: usar 2 × 1.800 en vez de 2 × 1.950.'
+    respuesta: '117.600'
+    retroalimentacion: 'Verifica el cálculo de los choripanes: son 2 choripanes de $1.950 cada uno.'
+  - causa: Sumar y luego multiplicar por 2 veces la cantidad equivocada (multiplicar por 18 pero antes
+      duplicar o confundir las cantidades).
+    respuesta: '216.000'
+    retroalimentacion: 'Orden correcto: calcula cuánto cuesta por compañero (choripanes + bebida) y al
+      final multiplica por 18.'
+  pistas:
+  - Primero calcula cuánto cuesta la compra de un compañero; después multiplica por la cantidad de compañeros.
+  - 'Para un compañero, calcula el total de los choripanes: usa el precio $1.950 y que son 2 choripanes.'
+  - Ya está el costo por compañero; ahora falta multiplicarlo por 18 y así obtener el total gastado.
+  lote_generacion: llm-20261209-0309
+  version_prompt: gen-v4
+  veredicto_triaje: ok
+  revisado_por: Ivan Diaz (con pre-revisión IA)
+  revisado_en: '2026-12-09T01:05:08.719352-03:00'
+- id: 85252dd6-4c35-48de-8e59-5bd6844018f8
+  unidad_id: 6B-OA2
+  nivel: 2
+  enunciado: Agustina fue a una librería. Compró 3 libros iguales que cuestan $8.500 cada uno y 1 cuaderno
+    que cuesta $6.700. ¿Cuánto dinero debe pagar en total?
+  formato_respuesta: numerico
+  respuesta_final: '32200'
+  regla_validacion:
+    aceptaEquivalentes: true
+  solucion_referencia:
+  - 'Se calcula el costo de los 3 libros: 3 × 8.500 = 25.500.'
+  - 'Se suma el cuaderno al total de los libros: 25.500 + 6.700 = 32.200.'
+  errores_comunes:
+  - causa: Cálculo incorrecto al multiplicar los libros.
+    respuesta: '31200'
+    retroalimentacion: Recuerda que multiplicar es sumar el mismo precio la cantidad de veces indicada;
+      revisa el 3 × 8.500.
+  - causa: Usar sustracción en vez de suma al combinar los precios.
+    respuesta: '18800'
+    retroalimentacion: Como son compras, se suman los precios. No restes el cuaderno al total de los libros.
+  - causa: Cambiar el orden de las operaciones (sumar primero y luego multiplicar).
+    respuesta: '45600'
+    retroalimentacion: Primero calcula el total de los 3 libros y después recién suma el cuaderno.
+  pistas:
+  - Primero busca cuánto cuesta lo que se repite (compras varias veces lo mismo).
+  - Después calcula el total de los libros con una multiplicación.
+  - Al final, suma el precio del cuaderno al total de los libros.
+  lote_generacion: llm-20261209-0309
+  version_prompt: gen-v4
+  veredicto_triaje: ok
+  revisado_por: Ivan Diaz (con pre-revisión IA)
+  revisado_en: '2026-12-09T01:05:08.721355-03:00'
+- id: ed9deef1-446b-4eb5-aaf2-4f2423214982
+  unidad_id: 6B-OA2
+  nivel: 3
+  enunciado: En vacaciones en la playa, 4 amigos compran 3 paquetes de empanadas a $2.950 cada uno y 4
+    bebidas a $1.650 cada una. En la caja les hacen un descuento de $2.750. Si reparten el total pagado
+    en partes iguales, ¿cuánto debe pagar cada amigo?
+  formato_respuesta: numerico
+  respuesta_final: '3175'
+  regla_validacion:
+    aceptaEquivalentes: true
+  solucion_referencia:
+  - 'Se calcula el costo de las empanadas: 3 × 2.950 = 8.850.'
+  - 'Se calcula el costo de las bebidas: 4 × 1.650 = 6.600.'
+  - 'Se suma todo antes del descuento: 8.850 + 6.600 = 15.450.'
+  - 'Se resta el descuento: 15.450 − 2.750 = 12.700.'
+  - 'Se divide en partes iguales para 4 amigos: 12.700 ÷ 4 = 3.175. Luego cada amigo paga $3.175.'
+  errores_comunes:
+  - causa: Suma bien, pero al restar el descuento se equivocan en la resta.
+    respuesta: '3210'
+    retroalimentacion: 'Revisa la sustracción del descuento: debes restar exactamente los $2.750 al total.'
+  - causa: Dividen el total antes de aplicar el descuento (se salta la sustracción).
+    respuesta: '2650'
+    retroalimentacion: Primero se calcula el total con suma y multiplicaciones, luego se resta el descuento,
+      y recién después se divide.
+  - causa: Usan una multiplicación incorrecta para el costo de las bebidas (confunden cantidades).
+    respuesta: '3775'
+    retroalimentacion: Verifica que las bebidas se calculen con 4 × 1.650, porque ahí está el monto que
+      luego se suma.
+  pistas:
+  - Primero calcula cuánto cuesta cada tipo de compra con multiplicaciones; después suma, resta el descuento
+    y al final divide para repartir.
+  - 'Calcula el costo de las empanadas: usa la cantidad de paquetes por el precio de cada paquete.'
+  - Ya tienes el total después del descuento; falta hacer la división en 4 partes iguales para encontrar
+    lo que paga cada amigo.
+  lote_generacion: llm-20261208-2135
+  version_prompt: gen-v2
+  veredicto_triaje: ok
+  revisado_por: Ivan Diaz (con pre-revisión IA)
+  revisado_en: '2026-12-09T00:06:58.471222-03:00'
+- id: 0b78428e-aa76-423a-94ec-d23cdbd50e77
+  unidad_id: 6B-OA2
+  nivel: 3
+  enunciado: Cuatro amigos entran a una tienda de deportes. Compran 1 mochila de $24.600 y 2 balones que
+    cuestan $12.750 cada uno. Tienen un cupón que descuenta $5.000 al total. Si pagan el precio final
+    entre los cuatro, ¿cuánto paga cada uno?
+  formato_respuesta: numerico
+  respuesta_final: '11275'
+  regla_validacion:
+    aceptaEquivalentes: true
+  solucion_referencia:
+  - 'Se calcula el costo de los balones: 12.750 × 2 = 25.500.'
+  - 'Se suma la mochila y los balones: 24.600 + 25.500 = 50.100.'
+  - 'Se aplica el cupón restando al total: 50.100 − 5.000 = 45.100.'
+  - 'Se reparte entre los cuatro amigos: 45.100 ÷ 4 = 11.275.'
+  errores_comunes:
+  - causa: Divide el total entre 4 primero y después resta el cupón.
+    respuesta: '7525'
+    retroalimentacion: Recuerda que el cupón se descuenta al total antes de repartir.
+  - causa: Olvida descontar el cupón y solo divide el total.
+    respuesta: '12525'
+    retroalimentacion: Antes de repartir, debe aplicarse el descuento del cupón.
+  - causa: Multiplica mal el precio de cada balón por 2.
+    respuesta: '11213'
+    retroalimentacion: 'Revisa la multiplicación de los 2 balones: ese paso afecta todo lo demás.'
+  pistas:
+  - Primero calcula cuánto cuesta todo junto (incluyendo los balones); luego usa el descuento y recién
+    ahí divides para repartir.
+  - Multiplica el precio de un balón por la cantidad de balones.
+  - Al total con descuento, divídelo entre los cuatro amigos para encontrar lo que paga cada uno.
+  lote_generacion: llm-20261209-0309
+  version_prompt: gen-v4
+  veredicto_triaje: ok
+  revisado_por: Ivan Diaz (con pre-revisión IA)
+  revisado_en: '2026-12-09T01:05:08.729438-03:00'
+- id: 0b86a058-b76f-4fe2-8fd3-86b1d212aedb
+  unidad_id: 6B-OA8
+  nivel: 1
+  enunciado: En el quiosco del colegio, Antonia compra un vaso de jugo de 3/4 de litro a $2.450 por litro.
+    Luego compra otro vaso de 1/2 litro. ¿Cuántos litros en total tomó Antonia? (Responde como fracción).
+  formato_respuesta: fraccion
+  respuesta_final: 5/4
+  regla_validacion:
+    aceptaEquivalentes: true
+  solucion_referencia:
+  - 'Se expresa 1/2 en cuartos: 1/2 = 2/4.'
+  - 'Se suma lo que compró: 3/4 + 2/4 = 5/4.'
+  - Como ya está en cuartos, se responde 5/4 litros en total.
+  errores_comunes:
+  - causa: Sumar los denominadores o creer que 3/4 + 1/2 se transforma en una cantidad equivalente a 1
+      entero sin revisar la conversión.
+    respuesta: '1'
+    retroalimentacion: Para sumar fracciones, primero deben tener el mismo denominador. Luego se suman
+      numeradores y se conserva el denominador común.
+  - causa: Cambiar 1/2 a 2/4, pero sumar como 3/4 + 1/4 = 4/4 (usó 1/4 en vez de 2/4).
+    respuesta: 4/4
+    retroalimentacion: 'Revisa la conversión a cuartos: 1/2 equivale a 2/4, no a 1/4. Después recién sumas
+      las fracciones.'
+  - causa: Confundir que había que restar en vez de sumar (3/4 − 1/2).
+    respuesta: 1/4
+    retroalimentacion: La situación dice “compra” dos vasos, así que corresponde sumar las fracciones,
+      no restarlas.
+  pistas:
+  - Primero piensa qué cantidad te dan cada vaso y luego súmalas para hallar el total.
+  - Usa una misma “forma” para las dos fracciones (por ejemplo, llevándolas a cuartos) antes de sumarlas.
+  - Ya convertiste y sumaste una parte; falta solo dejar la respuesta final en fracción.
+  lote_generacion: llm-20261208-2135
+  version_prompt: gen-v2
+  veredicto_triaje: ok
+  revisado_por: Ivan Diaz (con pre-revisión IA)
+  revisado_en: '2026-12-09T00:06:58.477229-03:00'
+- id: f03c5908-09c1-41fd-96a7-5a6084dca526
+  unidad_id: 6B-OA8
+  nivel: 1
+  enunciado: El abuelo Luis tiene $150.000 para el cumpleaños de su nieto. Decide gastar 2/5 del dinero
+    en comida y 3/8 del dinero en bebida. ¿Qué fracción del total le queda a Luis después de esos gastos?
+  formato_respuesta: fraccion
+  respuesta_final: 9/40
+  regla_validacion:
+    aceptaEquivalentes: true
+  solucion_referencia:
+  - 'Se busca un denominador común para sumar: 2/5 = 16/40 y 3/8 = 15/40.'
+  - 'Se suman las partes gastadas: 16/40 + 15/40 = 31/40.'
+  - 'Se escribe el total como fracción: 1 = 40/40.'
+  - 'Se saca lo gastado del total: 40/40 − 31/40 = 9/40. Le queda 9/40 del dinero.'
+  errores_comunes:
+  - causa: Olvida hacer la sustracción y se queda con la fracción total gastada.
+    respuesta: 31/40
+    retroalimentacion: Primero calcula cuánto gastó en total y después resta ese gasto al total.
+  - causa: Calcula mal la suma de los gastos al convertir fracciones a cuartos equivalentes.
+    respuesta: 7/40
+    retroalimentacion: Revisa la conversión a un mismo denominador y vuelve a sumar las partes gastadas.
+  - causa: Usa un denominador común incorrecto al sumar (por ejemplo, trabaja con otro número en vez del
+      común correcto).
+    respuesta: 11/40
+    retroalimentacion: Para sumar fracciones, usa un denominador común que permita que ambas partes se
+      vean como fracciones equivalentes.
+  pistas:
+  - Primero identifica la fracción que representa cuánto gasta y luego resta esa parte al total.
+  - Convierte las dos fracciones en equivalentes con el mismo denominador para poder sumarlas.
+  - Después de sumar lo gastado, haz la sustracción al total para encontrar la fracción que queda.
+  lote_generacion: llm-20261208-2135
+  version_prompt: gen-v2
+  veredicto_triaje: ok
+  revisado_por: Ivan Diaz (con pre-revisión IA)
+  revisado_en: '2026-12-09T00:06:58.478229-03:00'
+- id: 87cc01a8-db1d-4a5c-a056-7e8f2230ed0b
+  unidad_id: 6B-OA8
+  nivel: 1
+  enunciado: Josefa tiene 3/4 de litro de pegamento en un frasco. En la librería compra una recarga de
+    1/4 de litro. Sin embargo, mientras lo lleva, derrama 0,3 de litro. ¿Cuántos litros de pegamento le
+    quedan ahora?
+  formato_respuesta: numerico
+  respuesta_final: 0,7
+  regla_validacion:
+    aceptaEquivalentes: true
+  solucion_referencia:
+  - 'Se suma la cantidad de pegamento: 3/4 + 1/4 = 4/4 = 1 litro.'
+  - 'Luego se resta lo derramado: 1 − 0,3 = 0,7 litros. '
+  errores_comunes:
+  - causa: Sumar 0,3 en vez de restarlo.
+    respuesta: 1,3
+    retroalimentacion: 'En este ejercicio debes aplicar una sustracción: lo que se derrama se descuenta.'
+  - causa: No considerar la recarga y quedarse con 3/4.
+    respuesta: 0,75
+    retroalimentacion: Primero debes sumar la recarga de 1/4, porque aumenta la cantidad total.
+  - causa: Restar 0,3 a 3/4 directamente (sin sumar la recarga primero).
+    respuesta: 0,4
+    retroalimentacion: El orden es sumar la recarga y después restar lo derramado.
+  pistas:
+  - Piensa primero en la cantidad total de pegamento después de la compra, y recién ahí descuenta lo que
+    se derramó.
+  - 'Primero calcula: 3/4 se combina con 1/4 para obtener la cantidad total en litros.'
+  - Antes del último paso ya tienes la cantidad completa; ahora debes restarle lo que se derramó para
+    llegar al final.
+  lote_generacion: llm-20261209-0309
+  version_prompt: gen-v4
+  veredicto_triaje: ok
+  revisado_por: Ivan Diaz (con pre-revisión IA)
+  revisado_en: '2026-12-09T01:05:08.732953-03:00'
+- id: 4ed1e3bf-8ab0-467b-9438-a4384fc8a84e
+  unidad_id: 6B-OA8
+  nivel: 2
+  enunciado: Ignacio está haciendo queque. En el almacén compra 1,2 kg de harina y 3/5 kg de azúcar. La
+    receta pide que tenga 1,5 kg de mezcla total. Ignacio ya tiene todo lo comprado, ¿cuánta mezcla le
+    sobra para guardar?
+  formato_respuesta: numerico
+  respuesta_final: 0,3
+  regla_validacion:
+    aceptaEquivalentes: true
+  solucion_referencia:
+  - 'Se transforma 3/5 en decimal: 3/5 = 0,6.'
+  - 'Se calcula lo comprado en total: 1,2 + 0,6 = 1,8.'
+  - 'Se calcula lo que sobra: 1,8 − 1,5 = 0,3.'
+  errores_comunes:
+  - causa: Restó al revés la receta menos la mezcla total.
+    respuesta: -0,3
+    retroalimentacion: En una sustracción para “sobrar”, primero consideras lo que tienes y luego le restas
+      lo que pide la receta.
+  - causa: Solo sumó lo comprado y se olvidó de restar lo que pide la receta.
+    respuesta: 1,8
+    retroalimentacion: Para saber cuánto sobra, se compara la mezcla total con la cantidad exacta que
+      pide la receta.
+  - causa: Convirtió 3/5 como 0,5 en vez de 0,6.
+    respuesta: 0,2
+    retroalimentacion: Recuerda que 3/5 es 0,6; si usas un valor incorrecto, todo el cálculo final cambia.
+  pistas:
+  - Primero calcula cuánto mezcla tienes en total, y después haces una sustracción para ver lo que sobra.
+  - Convierte la cantidad fraccionaria de azúcar a un decimal y únelos con la harina.
+  - Ya tienes la mezcla total; ahora réstale a esa cantidad los 1,5 kg que pide la receta para obtener
+    lo que sobra.
+  lote_generacion: llm-20261209-0309
+  version_prompt: gen-v4
+  veredicto_triaje: ok
+  revisado_por: Ivan Diaz (con pre-revisión IA)
+  revisado_en: '2026-12-09T01:05:08.734951-03:00'
+- id: 90a938d5-2988-4dcd-9177-7e28e3628ba7
+  unidad_id: 6B-OA8
+  nivel: 2
+  enunciado: Josefa lleva al parque 1,25 litros de jugo en una botella. En el paseo toma 0,6 litros. Después
+    toma 3/8 de litro más del mismo jugo. ¿Cuántos litros de jugo le quedan en la botella?
+  formato_respuesta: numerico
+  respuesta_final: 0,275
+  regla_validacion:
+    aceptaEquivalentes: true
+  solucion_referencia:
+  - 'Se convierte la fracción a decimal: 3/8 = 0,375.'
+  - 'Se suma lo que tomó: 0,6 + 0,375 = 0,975.'
+  - 'Se resta del total lo que tomó: 1,25 − 0,975 = 0,275.'
+  errores_comunes:
+  - causa: Suma en vez de restar el segundo consumo al total.
+    respuesta: 0,325
+    retroalimentacion: Recuerda que al final se debe quitar de lo que tenía lo que ya tomó (sustracción).
+  - causa: Confunde la cantidad tomada con la cantidad que queda.
+    respuesta: 0,975
+    retroalimentacion: Primero calcula cuánto tomó y recién después averigua lo que queda en la botella.
+  - causa: Convierte 3/8 como si fuera 0,25 y no 0,375.
+    respuesta: 0,65
+    retroalimentacion: 'Revisa la conversión de la fracción a decimal: 3/8 es 0,375, no 0,25.'
+  pistas:
+  - Primero calcula cuánto jugo tomó en total; después a ese total lo restas al jugo que tenía.
+  - Convierte 3/8 a un número decimal para poder sumar con 0,6.
+  - Ya tienes cuánto tomó. Ahora réstale ese valor al total de 1,25 para encontrar lo que queda.
+  lote_generacion: llm-20261209-0309
+  version_prompt: gen-v4
+  veredicto_triaje: ok
+  revisado_por: Ivan Diaz (con pre-revisión IA)
+  revisado_en: '2026-12-09T01:05:08.737277-03:00'
+- id: 3af4b8c0-fc07-4474-97af-779647de9608
+  unidad_id: 6B-OA8
+  nivel: 2
+  enunciado: En el quiosco del colegio, Vicente tiene 2,3 litros de jugo para los batidos. Usa 1,1 litros
+    para la primera tanda, luego agrega 0,4 litros que le trajeron y después ocupa 0,6 litros para la
+    última tanda. ¿Cuántos litros de jugo le quedan a Vicente al final?
+  formato_respuesta: numerico
+  respuesta_final: '1'
+  regla_validacion:
+    aceptaEquivalentes: true
+  solucion_referencia:
+  - 'Se resta lo que usó primero: 2,3 − 1,1 = 1,2.'
+  - 'Se suma lo que le agregaron: 1,2 + 0,4 = 1,6.'
+  - 'Se resta lo que usó al final: 1,6 − 0,6 = 1,0.'
+  errores_comunes:
+  - causa: Olvidó restar lo que usó en la última tanda.
+    respuesta: 1,6
+    retroalimentacion: 'Recuerda que al final también se ocupa jugo: no basta con sumar lo que agregaron
+      y detenerse.'
+  - causa: Sumó 0,6 en vez de restarlo.
+    respuesta: 2,2
+    retroalimentacion: Cuando dice que ocupa/usa jugo, corresponde sustracción, no suma.
+  - causa: Solo hizo la primera sustracción y no siguió con los pasos siguientes.
+    respuesta: 1,2
+    retroalimentacion: 'El problema tiene varias acciones: primero usa, luego agrega y por último vuelve
+      a usar; falta calcular después de la primera resta.'
+  pistas:
+  - 'Piensa en una cantidad inicial que cambia con usos y agregados: primero se resta, luego se suma y
+    después se vuelve a restar.'
+  - Primero, a los 2,3 litros réstale lo que Vicente usó en la primera tanda.
+  - Después agrega lo que le trajeron y recién al final réstale lo que ocupó en la última tanda; te falta
+    el último paso.
+  lote_generacion: llm-20261209-0309
+  version_prompt: gen-v4
+  veredicto_triaje: ok
+  revisado_por: Ivan Diaz (con pre-revisión IA)
+  revisado_en: '2026-12-09T01:05:08.738277-03:00'
+- id: 7f821c04-85d1-4e38-a29f-879de74ddb4e
+  unidad_id: 6B-OA8
+  nivel: 2
+  enunciado: El curso de 5° básico tiene 8,5 kg de harina en la panadería del colegio. Usan 2,25 kg para
+    queques y luego 1,6 kg para pan. ¿Cuánta harina les queda después de usarla?
+  formato_respuesta: numerico
+  respuesta_final: 4,65
+  regla_validacion:
+    aceptaEquivalentes: true
+  solucion_referencia:
+  - 'Se calcula lo que queda tras el primer uso: 8,5 − 2,25 = 6,25.'
+  - 'Se calcula lo que queda tras el segundo uso: 6,25 − 1,6 = 4,65.'
+  errores_comunes:
+  - causa: Solo restó una cantidad y olvidó la segunda.
+    respuesta: 6,25
+    retroalimentacion: 'Recuerda que hay dos usos de harina: primero para queques y después para pan.'
+  - causa: Restó mal los decimales (errores al alinear las cifras después de la coma).
+    respuesta: 5,05
+    retroalimentacion: 'Asegúrate de que las comas queden alineadas: centésimos con centésimos y décimos
+      con décimos.'
+  - causa: Hizo una suma en vez de una sustracción (8,5 + 2,25 + 1,6).
+    respuesta: 12,1
+    retroalimentacion: Como “usan” harina y luego preguntan “cuánta queda”, corresponde hacer una sustracción
+      al total.
+  pistas:
+  - Primero calcula cuánta harina se usa en total o, si prefieres, vas restando una por vez para ver lo
+    que queda.
+  - Al total que tenían, réstale lo que usaron para queques.
+  - Después, a la harina que quedó, réstale la cantidad que usaron para el pan (da el resultado final
+    al final).
+  lote_generacion: llm-20261209-0309
+  version_prompt: gen-v4
+  veredicto_triaje: ok
+  revisado_por: Ivan Diaz (con pre-revisión IA)
+  revisado_en: '2026-12-09T01:05:08.740276-03:00'
+- id: baafe1e6-24ea-4980-8af9-638716f72550
+  unidad_id: 6B-OA8
+  nivel: 3
+  enunciado: Antonia prepara un adorno en la kermés del colegio con una cuerda de 2,6 metros. Corta 3/5
+    de metro para un letrero, luego corta 1 1/4 metros para colgar banderines y al final corta 0,3 metro
+    extra. ¿Cuántos metros de cuerda le quedan?
+  formato_respuesta: numerico
+  respuesta_final: 0,45
+  regla_validacion:
+    aceptaEquivalentes: true
+  solucion_referencia:
+  - 'Se convierte 3/5 a decimal: 3/5 = 0,6.'
+  - 'Se convierte 1 1/4 a decimal: 1 1/4 = 1,25.'
+  - 'Se calcula el primer recorte: 2,6 − 0,6 = 2,0.'
+  - 'Se calcula el segundo recorte: 2,0 − 1,25 = 0,75.'
+  - 'Se calcula el último recorte: 0,75 − 0,3 = 0,45.'
+  errores_comunes:
+  - causa: Convierte 3/5 como 0,5 en lugar de 0,6.
+    respuesta: 1,75
+    retroalimentacion: 'Revisa la conversión de 3/5 a decimal: debes usar el valor correcto antes de restar.'
+  - causa: Hace solo dos sustracciones y olvida restar el 0,3 m extra.
+    respuesta: 0,75
+    retroalimentacion: Como son tres cortes, debes hacer tres sustracciones encadenadas para saber lo
+      que queda.
+  - causa: En el paso del final suma 0,3 en vez de restar.
+    respuesta: 0,93
+    retroalimentacion: El último corte quita cuerda, así que corresponde hacer una sustracción, no una
+      suma.
+  pistas:
+  - 'Piensa cuánto cuerda queda después de todos los cortes: primero convierte y luego vas restando.'
+  - Al largo que tenía, réstale lo que cortó de 3/5 de metro.
+  - Después de los dos primeros cortes, aún debes restar el último corte de 0,3 metro para llegar a la
+    respuesta final.
+  lote_generacion: llm-20261209-0309
+  version_prompt: gen-v4
+  veredicto_triaje: ok
+  revisado_por: Ivan Diaz (con pre-revisión IA)
+  revisado_en: '2026-12-09T01:05:08.747684-03:00'
+- id: 086cce07-ef72-4615-9c99-46b497ff6c15
+  unidad_id: 6B-OA8
+  nivel: 3
+  enunciado: Diego lleva una botella con 1 1/2 litros. En el quiosco del colegio le sirven 3/4 de litro
+    más. Después, Diego toma 5/8 de litro. Más tarde compra otra bebida en el quiosco y le agregan 1/4
+    de litro. ¿Cuánta bebida le queda en la botella?
+  formato_respuesta: fraccion
+  respuesta_final: 15/8
+  regla_validacion:
+    aceptaEquivalentes: true
+  solucion_referencia:
+  - 'Se escribe 1 1/2 en octavos: 1 1/2 = 3/2 = 12/8.'
+  - 'Se escribe 3/4 en octavos: 3/4 = 6/8.'
+  - 'Se escribe 5/8 en octavos: 5/8 = 5/8.'
+  - 'Se escribe 1/4 en octavos: 1/4 = 2/8.'
+  - 'Se suma lo que tenía más lo que le agregaron: 12/8 + 6/8 = 18/8.'
+  - 'Se hace la sustracción por lo que tomó: 18/8 − 5/8 = 13/8.'
+  - 'Se suma la última bebida que agregaron: 13/8 + 2/8 = 15/8.'
+  errores_comunes:
+  - causa: Confunde la acción “toma 5/8 de litro” como si fuera “le agregan 5/8 de litro”.
+    respuesta: 25/8
+    retroalimentacion: 'Ojo: “tomó” significa que se resta lo que usó, no que se suma.'
+  - causa: Después de calcular lo que quedó, en vez de sumar 1/4 de litro, hace una sustracción.
+    respuesta: 11/8
+    retroalimentacion: Recuerda que la última bebida “le agregan” 1/4 de litro, entonces corresponde sumar.
+  - causa: Convierte mal el número mixto 1 1/2 a octavos (usa una equivalencia incorrecta).
+    respuesta: 9/8
+    retroalimentacion: Para fracciones, es clave convertir todo al mismo denominador antes de sumar o
+      restar.
+  pistas:
+  - Primero busca el total que tiene y luego ajusta con lo que toma y con lo que le agregan al final.
+  - Convierte el número mixto y todas las fracciones a la misma cantidad de partes iguales antes de hacer
+    la sustracción.
+  - Ya encontraste cuánto queda después de tomar; ahora falta solo sumar lo último que le agregaron.
+  lote_generacion: llm-20261209-0309
+  version_prompt: gen-v4
+  veredicto_triaje: ok
+  revisado_por: Ivan Diaz (con pre-revisión IA)
+  revisado_en: '2026-12-09T01:05:08.749681-03:00'
