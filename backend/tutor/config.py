@@ -53,6 +53,14 @@ class Settings(BaseSettings):
     # LLM (estrategia_llm.md). Sin OPENAI_API_KEY el tutor funciona con sus mensajes locales
     # (modo degradado F6), así que la app se puede usar y probar sin clave.
     openai_api_key: SecretStr = SecretStr("")
+
+    @field_validator("openai_api_key")
+    @classmethod
+    def _sin_espacios(cls, clave: SecretStr) -> SecretStr:
+        """Un espacio o salto de línea al pegarla en Render hace fallar todas las llamadas con
+        un "Connection error" que no dice la causa (10-dic-2026)."""
+        return SecretStr(clave.get_secret_value().strip())
+
     # Fijar aquí el snapshot exacto al configurar la cuenta (estrategia_llm.md §2).
     llm_modelo: str = "gpt-5.4-nano-2026-03-17"
     llm_timeout_segundos: float = 8.0  # deja margen dentro del ≤ 10 s p90 de RNF-R1
