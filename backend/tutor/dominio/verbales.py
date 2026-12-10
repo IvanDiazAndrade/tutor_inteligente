@@ -132,7 +132,7 @@ def _ejemplo_gold(sesion: Session, unidad_id: str) -> str:
 
 def _nota_formato(unidad_id: str, formato: str) -> str:
     """En los OA de fracciones y decimales, el LLM tendía a escribir problemas de pesos enteros
-    (revisión del 08-dic-2026: 25 de 28 fuera del OA). Se lo pide explícito."""
+    (revisión del 08-dic-2026: 19 de 28 fuera del OA). Se lo pide explícito."""
     if unidad_id not in FRACCIONES:
         return ""
     nota = (

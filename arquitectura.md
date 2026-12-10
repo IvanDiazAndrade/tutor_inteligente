@@ -142,7 +142,7 @@ Los bocetos de Fase I (casos de uso CU-1–CU-8, clases, secuencia, despliegue) 
 
 ## 8. Puntos abiertos (se resuelven en tareas siguientes)
 
-- ~~Algoritmo exacto del índice de dominio y umbrales de cambio de nivel~~ → **resuelto en `modelo_estudiante.md` (tarea 22)**: promedio móvil exponencial (α 0,3 / 0,5 en sondeo), umbrales 0,8/0,4 con racha de seguridad, sondeo integrado en frío, marca "para repasar" sin decaimiento.
+- ~~Algoritmo exacto del índice de dominio y umbrales de cambio de nivel~~ → **resuelto en `modelo_estudiante.md` (tarea 22)**: promedio móvil exponencial (α 0,2 desde el 10-dic-2026, antes 0,3; 0,5 en sondeo), umbrales 0,8/0,4 con racha de seguridad, sondeo integrado en frío, marca "para repasar" sin decaimiento.
 - ~~Esquema JSON del ejercicio, catálogo de plantillas paramétricas por OA y políticas de equivalencia del corrector~~ → **resuelto en `modelo_dominio.md` (tarea 23)**; prompts de generación y triaje → **resuelto en `estrategia_llm.md` (tarea 27)**.
 - ~~Plantillas pedagógicas (guardas, tono, pistas, política de intentos)~~ → **resuelto en `modelo_pedagogico.md` (tarea 24)**: interacción estructurada, 3 pistas pre-generadas por ejercicio, refuerzo local, explicación guiada ofrecida tras 3 fallos, andamiaje por banda, filtro de salida de no revelación. Parámetros de llamada, política de datos y prompts de generación/triaje → **resuelto en `estrategia_llm.md` (tarea 27)**.
 - ~~Stack concreto y tope de costo mensual~~ → **resuelto en `stack_tecnologico.md` (tarea 26)**: React Native + Expo (TypeScript) / Python+FastAPI / PostgreSQL / Render (actualizado 24-sep-2026: antes React web); tope de API US$5/mes con corte automático en el Adaptador.

@@ -29,8 +29,8 @@ def test_ejemplo_trazado_del_documento():
         (True, 0, "0.750", 2, None),
         (True, 1, "0.800", 2, None),
         (True, 0, "0.900", 3, "sube"),  # índice ≥ 0,8 y racha 3
-        (False, 0, "0.630", 3, None),  # desde aquí α = 0,3
-        (True, 0, "0.741", 3, None),
+        (False, 0, "0.720", 3, None),  # desde aquí α = 0,2
+        (True, 0, "0.776", 3, None),
     ]
     estado = ESTADO_INICIAL
     for correcta, pistas, indice, nivel, cambio in pasos:
