@@ -34,7 +34,7 @@ class Settings(BaseSettings):
     max_estudiantes: int = 3
     # Motor adaptativo (modelo_estudiante.md §1-4). En configuración y no en código: se
     # calibran en TT2 con datos sintéticos (§9).
-    motor_alfa: Decimal = Decimal("0.3")
+    motor_alfa: Decimal = Decimal("0.2")  # era 0,3; calibrado el 10-dic-2026 (§9)
     motor_alfa_sondeo: Decimal = Decimal("0.5")
     motor_intentos_sondeo: int = 3
     motor_umbral_subir: Decimal = Decimal("0.8")

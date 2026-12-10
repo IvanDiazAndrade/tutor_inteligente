@@ -39,7 +39,7 @@ Un valor `indice ∈ [0,1]` por estudiante × unidad (`DominioOA`), actualizado 
 indice ← indice + α · (r − indice)
 ```
 
-- **α = 0,3** en régimen normal: lo reciente pesa más (un índice es una foto del estado actual, no un promedio histórico), pero un acierto o error aislado no lo dispara.
+- **α = 0,2** en régimen normal *(Actualización 10-dic-2026: antes 0,3; ver §9)*: lo reciente pesa más (un índice es una foto del estado actual, no un promedio histórico), pero un acierto o error aislado no lo dispara.
 - **α = 0,5 durante los primeros 3 intentos de la unidad** (fase de sondeo, §4): el índice converge rápido a la zona real del estudiante.
 - **Valor inicial: 0,5** (incertidumbre máxima, ni "no sabe" ni "domina").
 
@@ -53,8 +53,8 @@ Propiedades que motivan la elección (AD-5): un solo número persistido, actuali
 | 1 | 2 | correcta | 1,00 | 0,5 | 0,75 |
 | 2 | 2 | correcta, 1 pista | 0,85 | 0,5 | 0,80 |
 | 3 | 2 | correcta | 1,00 | 0,5 | 0,90 → **sube a nivel 3** (≥0,8 y racha 3) |
-| 4 | 3 | incorrecta | 0,00 | 0,3 | 0,63 |
-| 5 | 3 | correcta | 1,00 | 0,3 | 0,74 |
+| 4 | 3 | incorrecta | 0,00 | 0,2 | 0,72 |
+| 5 | 3 | correcta | 1,00 | 0,2 | 0,78 |
 
 ---
 
@@ -73,7 +73,7 @@ Pseudocódigo del motor (referencia para Fase IV, tarea 56):
 ```
 tras corregir(intento):
     r ← ponderar(intento)                        # §1
-    α ← 0,5 si intentosEnUnidad ≤ 3, sino 0,3    # §2, §4
+    α ← 0,5 si intentosEnUnidad ≤ 3, sino 0,2    # §2, §4
     dominio.indice ← dominio.indice + α·(r − dominio.indice)
     actualizar racha, fechaUltimoIntento
     si indice ≥ 0,8 y racha ≥ 3 y nivel < 3:  nivel += 1
@@ -162,4 +162,6 @@ DominioOA: estudianteId, oaCodigo, indice (0–1), nivelActual (1–3),
 | AD-5 (simple e interpretable) | §2 (una fórmula, un número, explicable en una frase) |
 
 **Parámetros a calibrar en TT2** (con datos sintéticos y las pruebas de las tareas 70–74, no hay estudiantes reales): α (0,3/0,5), descuento por pista (0,15, piso 0,4), umbrales (0,8/0,4), racha (3), días de repaso (21). Todos viven en configuración, no en código (RNF-M1 extendido al motor).
+
+**Actualización 10-dic-2026 (calibración con estudiantes simulados):** cuatro perfiles de 1.000 estudiantes y 40 ejercicios. Con α = 0,3 se cumplían 6 de 7 criterios: el nivel cambiaba hasta 5,7 veces cada 20 ejercicios (máximo aceptado, 4). Con α = 0,2 baja a 3,7 y se cumplen los 7; el costo es que se demora más en llegar a "Dominado". El resto de los parámetros no cambia. Solo valida la coherencia interna: el comportamiento de los estudiantes es un supuesto.
 **Se resuelve en tareas siguientes:** cómo usa el tutor la banda y la racha para modular tono y andamiaje de las pistas → tarea 24; visualización concreta de skill meters y estrellas → tarea 25 (mockups).

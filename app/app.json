@@ -43,6 +43,13 @@
     },
     "platforms": [
       "android"
-    ]
+    ],
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "75fb207f-9244-406c-81c7-79838230494f"
+      }
+    },
+    "owner": "virtual777"
   }
 }
