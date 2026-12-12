@@ -1,8 +1,9 @@
 """Base de datos de pruebas.
 
-Las pruebas usan una base aparte (tutor_test) que se recrea en cada ejecución con la migración
-inicial, así nunca tocan los datos de desarrollo. Si PostgreSQL no está disponible, las pruebas
-que la necesitan se saltan (docker compose up -d para levantarlo).
+Las pruebas usan una base aparte (tutor_test) que se recrea en cada ejecución con todas las
+migraciones, así nunca tocan los datos de desarrollo. Si PostgreSQL no está disponible, las
+pruebas que la necesitan se saltan (docker compose up -d para levantarlo); en la CI, en cambio,
+fallan: saltarlas dejaría la integración en verde sin haber probado la API.
 """
 
 import os
@@ -11,20 +12,35 @@ from collections.abc import Iterator
 
 import psycopg
 import pytest
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
 URL_PRUEBAS = os.environ.get(
     "TEST_DATABASE_URL", "postgresql+psycopg://tutor:tutor@127.0.0.1:5432/tutor_test"
 )
 # Debe fijarse antes de importar tutor.*: la configuración se lee una sola vez.
 os.environ["DATABASE_URL"] = URL_PRUEBAS
+# Lo demás también se fija, para que un .env o una variable del equipo no cambien el resultado.
+os.environ["REPOSICION_MINUTOS"] = "0"
+os.environ["OPENAI_API_KEY"] = ""
+os.environ["JWT_SECRET"] = "secreto-solo-para-pruebas-0123456789abcdef"
+
+# Como tutor.db.SessionLocal: las peticiones de las pruebas usan las opciones de producción.
+OPCIONES_SESION = {"autoflush": False, "expire_on_commit": False}
 
 UNIDAD = "5B-OA4"  # división con resto: respuesta numérica
 
 
+def exigir_base_de_pruebas(url: str) -> None:
+    """La base se borra entera antes de cada ejecución: solo se acepta una de pruebas."""
+    nombre = make_url(url).database or ""
+    if not nombre.endswith("_test"):
+        raise ValueError(f"La base de pruebas debe terminar en _test, y es «{nombre}».")
+
+
 def _recrear_base() -> None:
+    exigir_base_de_pruebas(URL_PRUEBAS)
     url = make_url(URL_PRUEBAS)
     with psycopg.connect(
         host=url.host,
@@ -39,12 +55,18 @@ def _recrear_base() -> None:
         conexion.execute(f'CREATE DATABASE "{url.database}"')
 
 
-@pytest.fixture(scope="session")
-def motor():
+def preparar_base() -> None:
     try:
         _recrear_base()
-    except psycopg.OperationalError:
+    except psycopg.OperationalError as error:
+        if os.environ.get("CI"):
+            pytest.fail(f"La CI necesita PostgreSQL y no se pudo conectar: {error}")
         pytest.skip("PostgreSQL no está disponible (docker compose up -d)")
+
+
+@pytest.fixture(scope="session")
+def motor():
+    preparar_base()
 
     from alembic import command
     from alembic.config import Config
@@ -67,19 +89,67 @@ def sesion(motor) -> Iterator[Session]:
 
 @pytest.fixture
 def cliente(sesion):
-    """Cliente HTTP de la API que usa la sesión de prueba (sus cambios se deshacen al final)."""
+    """Cliente HTTP de la API, con una sesión nueva por petición, como en producción.
+
+    Todas comparten la conexión de `sesion`, así que los cambios se deshacen al final; pero lo
+    que una petición no guarda con commit no lo ven ni las siguientes ni la prueba.
+    """
     from fastapi.testclient import TestClient
 
     from tutor.db import get_session
     from tutor.llm.adaptador import AdaptadorLLM, get_adaptador
     from tutor.main import app
 
-    app.dependency_overrides[get_session] = lambda: sesion
+    def sesion_por_peticion() -> Iterator[Session]:
+        sesion.commit()  # lo que preparó la prueba, visible para la petición
+        with Session(
+            bind=sesion.get_bind(), join_transaction_mode="create_savepoint", **OPCIONES_SESION
+        ) as propia:
+            yield propia
+        sesion.expire_all()  # la prueba vuelve a leer lo que quedó guardado
+
+    app.dependency_overrides[get_session] = sesion_por_peticion
     # Sin proveedor: las pruebas nunca llaman a OpenAI, aunque haya una clave en .env.
     # Las que prueban el LLM reemplazan este override con un ProveedorSimulado.
     app.dependency_overrides[get_adaptador] = lambda: AdaptadorLLM(None)
     yield TestClient(app)
     app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def api_real(motor):
+    """(cliente, fábrica de sesiones) con conexiones independientes y commits de verdad.
+
+    Para lo que no se puede probar dentro de una sola transacción: concurrencia y persistencia.
+    Vacía las tablas al terminar. No se combina con `sesion` ni `cliente`, cuya transacción
+    abierta bloquearía esa limpieza.
+    """
+    from fastapi.testclient import TestClient
+
+    from tutor.db import get_session
+    from tutor.llm.adaptador import AdaptadorLLM, get_adaptador
+    from tutor.main import app
+
+    fabrica = sessionmaker(bind=motor, **OPCIONES_SESION)
+
+    def sesion_por_peticion() -> Iterator[Session]:
+        with fabrica() as propia:
+            yield propia
+
+    app.dependency_overrides[get_session] = sesion_por_peticion
+    app.dependency_overrides[get_adaptador] = lambda: AdaptadorLLM(None)
+    try:
+        yield TestClient(app), fabrica
+    finally:
+        app.dependency_overrides.clear()
+        with motor.begin() as conexion:
+            conexion.execute(text("SET LOCAL lock_timeout = '5s'"))
+            conexion.execute(
+                text(
+                    "TRUNCATE apoderado, unidad, plantilla, ejercicio, llamada_llm, "
+                    "evento_filtro CASCADE"
+                )
+            )
 
 
 @pytest.fixture
