@@ -395,3 +395,25 @@ def test_las_pistas_muestran_la_operacion_en_columnas(plantilla_id, niveles):
     for nivel in niveles:
         for e in _instancias(plantilla_id, nivel):
             assert all(separar_bloque(p)[1] for p in e.pistas), e
+
+
+def test_la_pista_de_comparar_usa_los_denominadores_que_ve_el_nino():
+    """Si una fracción se simplifica (2/4 → 1/2), la pista llevaba al signo contrario."""
+    plantilla, azar = PLANTILLAS["4B-OA8-fracciones"], random.Random(5)
+    revisadas = 0
+    for _ in range(2000):
+        e = plantilla.instanciar(2, azar)
+        if "parte es más grande" not in e.pistas[2]:
+            continue
+        a, b = (v.split("/")[1] for v in e.regla_validacion["valores"])
+        assert f"1/{a} o 1/{b}" in e.pistas[2], (e.enunciado, e.pistas[2])
+        revisadas += 1
+    assert revisadas > 100
+
+
+def test_la_pista_3_de_decimal_a_fraccion_no_entrega_la_fraccion():
+    plantilla, azar = PLANTILLAS["5B-OA10-fraccion-decimal"], random.Random(6)
+    for _ in range(500):
+        e = plantilla.instanciar(3, azar)
+        # Solo puede nombrar los dos denominadores posibles, nunca el numerador.
+        assert set(re.findall(r"\d+", e.pistas[2])) <= {"10", "100"}, (e.enunciado, e.pistas[2])

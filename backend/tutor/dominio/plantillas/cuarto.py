@@ -965,7 +965,9 @@ class NumerosHasta10000:
 class ConceptoFraccion:
     id = "4B-OA8-fracciones"
     unidad_id = "4B-OA8"
-    version = 2  # v2: en el nivel 1 también se lee la fracción en la recta numérica
+    # v2: en el nivel 1 también se lee la fracción en la recta numérica
+    # v3: la pista de comparar usa los denominadores del enunciado, no los simplificados
+    version = 3
     DENOMINADORES = (2, 3, 4, 5, 6, 8, 10, 12)
 
     def instanciar(self, nivel: int, azar: random.Random) -> EjercicioGenerado:
@@ -1117,7 +1119,9 @@ class ConceptoFraccion:
         else:
             causa = "pensó que un denominador mayor es una fracción mayor"
             retro = "Con el mismo numerador, un denominador mayor significa partes más pequeñas."
-            tercera = f"Piensa qué parte es más grande: 1/{x.denominator} o 1/{y.denominator}."
+            tercera = (
+                f"Piensa qué parte es más grande: 1/{tx.split('/')[1]} o 1/{ty.split('/')[1]}."
+            )
         return _ejercicio(
             self,
             2,

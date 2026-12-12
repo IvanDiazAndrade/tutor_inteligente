@@ -6,6 +6,7 @@ del LLM pasa por los filtros deterministas (§6 de modelo_pedagogico.md) antes d
 con el alias; si falta la clave, falla o se filtra, se usa el mensaje local (F6).
 """
 
+import logging
 import uuid
 from datetime import UTC, datetime
 
@@ -14,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from tutor import mensajes
 from tutor.config import get_settings
+from tutor.dominio.banco import NIVELES
 from tutor.dominio.columnas import con_bloque, separar_bloque
 from tutor.dominio.corrector import corregir
 from tutor.esquemas import (
@@ -37,13 +39,15 @@ from tutor.modelos import (
 from tutor.motor import ESTADO_INICIAL, EstadoMotor, registrar_intento
 from tutor.progreso import banda
 
+log = logging.getLogger(__name__)
+
 
 class NoEncontrado(Exception):
     pass
 
 
 class SinEjercicios(Exception):
-    """La celda unidad × nivel no tiene ejercicios activos (la repone F5)."""
+    """La unidad no tiene ejercicios activos en ningún nivel (la repone F5)."""
 
 
 class NoPermitido(Exception):
@@ -147,6 +151,25 @@ def _elegir(
     return sesion.scalar(consulta)
 
 
+def _elegir_cercano(
+    sesion: Session, estudiante_id: uuid.UUID, unidad_id: str, nivel: int, excluir=None
+) -> Ejercicio | None:
+    """El ejercicio del nivel pedido o, si la celda está vacía, el del nivel más cercano (a igual
+    distancia, el más fácil): subir de nivel nunca debe dejar al niño sin ejercicios."""
+    for candidato in sorted(NIVELES, key=lambda n: (abs(n - nivel), n)):
+        ejercicio = _elegir(sesion, estudiante_id, unidad_id, candidato, excluir)
+        if ejercicio is not None:
+            if candidato != nivel:
+                log.warning(
+                    "Celda sin ejercicios: %s nivel %s; se sirve nivel %s.",
+                    unidad_id,
+                    nivel,
+                    candidato,
+                )
+            return ejercicio
+    return None
+
+
 def _para_estudiante(servido: EjercicioServido, ejercicio: Ejercicio, unidad: Unidad):
     return EjercicioParaEstudiante(
         servido_id=servido.id,
@@ -178,14 +201,14 @@ def servir(sesion: Session, estudiante: Estudiante, unidad_id: str) -> Ejercicio
         .values(estado="abandonado", terminado_en=datetime.now(UTC))
     )
     nivel = _dominio(sesion, estudiante, unidad_id).nivel_actual
-    ejercicio = _elegir(sesion, estudiante.id, unidad_id, nivel)
+    ejercicio = _elegir_cercano(sesion, estudiante.id, unidad_id, nivel)
     if ejercicio is None:
         raise SinEjercicios("Todavía no hay ejercicios para esta unidad.")
     servido = EjercicioServido(
         sesion_id=practica.id,
         estudiante_id=estudiante.id,
         ejercicio_id=ejercicio.id,
-        nivel=nivel,
+        nivel=ejercicio.nivel,  # el que resuelve: de él salen los puntos
         pistas_usadas=0,
         fallos=0,
     )
@@ -457,14 +480,14 @@ def resolver_juntos(
 
     unidad = sesion.get(Unidad, ejercicio.unidad_id)
     nivel = _dominio(sesion, estudiante, unidad.id).nivel_actual
-    analogo = _elegir(sesion, estudiante.id, unidad.id, nivel, excluir=ejercicio.id)
+    analogo = _elegir_cercano(sesion, estudiante.id, unidad.id, nivel, excluir=ejercicio.id)
     para_estudiante = None
     if analogo is not None:
         nuevo = EjercicioServido(
             sesion_id=servido.sesion_id,
             estudiante_id=estudiante.id,
             ejercicio_id=analogo.id,
-            nivel=nivel,
+            nivel=analogo.nivel,
             pistas_usadas=0,
             fallos=0,
             analogo_de=servido.id,

@@ -82,7 +82,8 @@ def revela(texto: str, respuesta: str, enunciado: str = "") -> bool:
 
     Excepción: si el enunciado ya da el valor de la respuesta en otra forma ("Escribe 59/100
     como decimal", "Escribe con cifras: tres mil"), el ejercicio es de escritura y solo revela
-    la forma pedida; nombrar el dato del enunciado ("son 59 centésimos") no adelanta nada.
+    la forma pedida, también sin simplificar ("5/10" por 1/2); nombrar el dato del enunciado
+    ("son 59 centésimos") no adelanta nada.
     """
     if menciona(texto, respuesta):
         return True
@@ -95,18 +96,19 @@ def revela(texto: str, respuesta: str, enunciado: str = "") -> bool:
         esperado = fraccion(respuesta) if es_fraccion else numero(respuesta)
     except FormatoInvalido:
         return False
-    if enunciado and _dado_en_otra_forma(enunciado, esperado, respuesta):
-        return False
+    de_escritura = bool(enunciado) and _dado_en_otra_forma(enunciado, esperado, respuesta)
     for cantidad in _CANTIDADES.findall(texto):
         if es_fraccion and re.fullmatch(r"\d+", cantidad):
             continue  # en respuestas fraccionarias, un entero suelto suele ser un operando
+        if de_escritura and _forma(cantidad) != _forma(respuesta):
+            continue  # es el dato del enunciado, no la forma pedida
         try:
             valor = fraccion(cantidad) if "/" in cantidad else numero(cantidad, respuesta)
         except FormatoInvalido:
             continue
         if valor == esperado:
             return True
-    return any(
+    return not de_escritura and any(
         c.valor == esperado and not (es_fraccion and c.entero_suelto)
         for c in palabras.cantidades(texto)
     )

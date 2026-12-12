@@ -3,6 +3,8 @@
 import uuid
 from decimal import Decimal
 
+from sqlalchemy import update
+
 from tests.conftest import UNIDAD
 from tutor.modelos import (
     Apoderado,
@@ -222,3 +224,62 @@ def test_numero_mixto_pide_la_casilla_de_entero_y_se_corrige(cliente, cabecera, 
     correcta = _ejercicio(sesion, servido["servidoId"]).respuesta_final  # p. ej. "2 1/2"
     resultado = _responder(cliente, cabecera, servido["servidoId"], correcta).json()
     assert resultado["resultado"] == "correcta"
+
+
+def _retirar(sesion, *niveles: int) -> None:
+    sesion.execute(
+        update(Ejercicio)
+        .where(Ejercicio.unidad_id == UNIDAD, Ejercicio.nivel.in_(niveles))
+        .values(estado="retirado")
+    )
+    sesion.commit()
+
+
+def test_un_ejercicio_retirado_en_curso_se_puede_terminar(cliente, cabecera, sesion):
+    servido = _servir(cliente, cabecera)
+    correcta = _ejercicio(sesion, servido["servidoId"]).respuesta_final
+    _retirar(sesion, 1, 2, 3)
+
+    respuesta = _responder(cliente, cabecera, servido["servidoId"], correcta)
+
+    assert respuesta.status_code == 200 and respuesta.json()["resultado"] == "correcta"
+
+
+def test_sin_stock_en_su_nivel_sirve_el_mas_cercano(cliente, cabecera, sesion, estudiante, caplog):
+    _retirar(sesion, 2)
+
+    servido = _servir(cliente, cabecera)
+
+    assert servido["nivel"] == 1  # a igual distancia, el más fácil
+    assert _ejercicio(sesion, servido["servidoId"]).nivel == 1
+    assert sesion.get(DominioOA, (estudiante.id, UNIDAD)).nivel_actual == 2  # su nivel no cambia
+    assert f"{UNIDAD} nivel 2" in caplog.text
+    # Los puntos son los del ejercicio que resolvió.
+    correcta = _ejercicio(sesion, servido["servidoId"]).respuesta_final
+    assert _responder(cliente, cabecera, servido["servidoId"], correcta).json()["puntos"] == 10
+
+
+def test_si_el_mas_cercano_tampoco_tiene_sigue_buscando(cliente, cabecera, sesion):
+    _retirar(sesion, 1, 2)
+    assert _servir(cliente, cabecera)["nivel"] == 3
+
+
+def test_resolver_juntos_ofrece_un_analogo_de_otro_nivel(cliente, cabecera, sesion):
+    servido = _servir(cliente, cabecera)
+    incorrecta = _incorrecta(sesion, servido["servidoId"])
+    for _ in range(3):
+        _responder(cliente, cabecera, servido["servidoId"], incorrecta)
+    _retirar(sesion, 1, 2)  # los fallos lo bajaron al nivel 1
+
+    guiada = cliente.post(
+        f"/estudiante/servidos/{servido['servidoId']}/resolver-juntos", headers=cabecera
+    ).json()
+
+    assert guiada["analogo"]["nivel"] == 3
+
+
+def test_unidad_sin_ejercicios_en_ningun_nivel(cliente, cabecera, sesion):
+    _retirar(sesion, 1, 2, 3)
+    respuesta = cliente.post(f"/estudiante/unidades/{UNIDAD}/ejercicio", headers=cabecera)
+    assert respuesta.status_code == 404
+    assert respuesta.json()["detail"] == "Todavía no hay ejercicios para esta unidad."

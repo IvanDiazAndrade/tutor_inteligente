@@ -100,3 +100,20 @@ def test_si_el_enunciado_ya_da_el_valor_solo_revela_la_forma_pedida():
     # Si el valor está en el enunciado en la misma forma, es coincidencia: el filtro sigue igual.
     enunciado = "Tenía 12 lápices y regaló 6 de ellos. ¿Cuántos le quedan?"
     assert revela("Le quedan seis.", "6", enunciado)
+
+
+@pytest.mark.parametrize(
+    ("texto", "respuesta", "enunciado", "esperado"),
+    [
+        ("Escribe 7/10.", "7/10", "Escribe 0,7 como fracción.", True),
+        # Equivalente, en la forma pedida: solo falta simplificar.
+        ("0,5 son 5 décimos: 5/10.", "1/2", "Escribe 0,5 como fracción.", True),
+        ("Queda 0,50.", "0,5", "Escribe 1/2 como decimal.", True),
+        # Nombrar el dato del enunciado no adelanta nada.
+        ("Son 5 décimos.", "1/2", "Escribe 0,5 como fracción.", False),
+        ("Parte de 0,5.", "1/2", "Escribe 0,5 como fracción.", False),
+        ("Mira 1/2.", "0,5", "Escribe 1/2 como decimal.", False),
+    ],
+)
+def test_en_ejercicios_de_escritura_revela_la_forma_pedida(texto, respuesta, enunciado, esperado):
+    assert revela(texto, respuesta, enunciado) is esperado

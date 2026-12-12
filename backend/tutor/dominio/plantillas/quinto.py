@@ -901,7 +901,8 @@ def _cuadricula(v: Fraction) -> dict:
 class FraccionDecimal:
     id = "5B-OA10-fraccion-decimal"
     unidad_id = "5B-OA10"
-    version = 2  # v2: cuadrícula de 100 en los niveles 1 y 2
+    # v2: cuadrícula de 100 en los niveles 1 y 2 · v3: la pista 3 del nivel 3 no da la fracción
+    version = 3
 
     def instanciar(self, nivel: int, azar: random.Random) -> EjercicioGenerado:
         # N1: denominador 10 o 100 a decimal · N2: denominador 2, 4 o 5 a decimal (amplificando)
@@ -1071,8 +1072,9 @@ class FraccionDecimal:
             [
                 "Un decimal con una cifra después de la coma son décimos; con dos, centésimos.",
                 f"Fíjate cuántas cifras hay después de la coma: son {nombre}.",
-                f"Son {N} {nombre}: escribe la fracción con numerador {N} y denominador {D}, "
-                "y simplifícala si se puede.",
+                "El nombre te dice el denominador: los décimos van sobre 10 y los centésimos, "
+                "sobre 100. Arriba van las cifras que están después de la coma. Al final, "
+                "simplifica si se puede.",
             ],
         )
 

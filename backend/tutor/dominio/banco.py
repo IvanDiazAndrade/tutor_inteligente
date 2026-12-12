@@ -15,7 +15,7 @@ import random
 import sys
 from datetime import UTC, datetime
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -49,14 +49,37 @@ def registrar_plantillas(sesion: Session) -> int:
     return len(PLANTILLAS)
 
 
-def aprobar_plantilla(sesion: Session, plantilla_id: str, revisor: str) -> None:
+def aprobar_plantilla(sesion: Session, plantilla_id: str, revisor: str) -> int:
+    """Aprueba la plantilla y devuelve cuántos ejercicios antiguos se retiraron.
+
+    Si no estaba aprobada pero tiene ejercicios activos, cambió de versión: esos ejercicios
+    conservan el defecto que se corrigió. Se retiran aquí y no al registrar, para que la unidad
+    no quede vacía entre el despliegue y la aprobación. Después hay que reponer."""
     plantilla = sesion.get(Plantilla, plantilla_id)
     if plantilla is None:
         raise ValueError(f"No existe la plantilla {plantilla_id}; ejecuta primero 'registrar'.")
+    retirados = 0
+    if not plantilla.aprobada:
+        retirados = sesion.execute(
+            update(Ejercicio)
+            .where(
+                Ejercicio.plantilla_id == plantilla_id,
+                Ejercicio.fuente == "parametrica",
+                Ejercicio.estado == "activo",
+            )
+            .values(estado="retirado", motivo_descarte="versión anterior de la plantilla")
+        ).rowcount
     plantilla.aprobada = True
     plantilla.aprobada_por = revisor
     plantilla.aprobada_en = datetime.now(UTC)
     sesion.commit()
+    return retirados
+
+
+def pendientes_de_aprobacion(sesion: Session) -> list[str]:
+    """Plantillas del código que nadie ha aprobado, o que cambiaron desde su aprobación."""
+    sin_aprobar = select(Plantilla.id).where(~Plantilla.aprobada).order_by(Plantilla.id)
+    return [p for p in sesion.scalars(sin_aprobar) if p in PLANTILLAS]
 
 
 def _a_fila(e: EjercicioGenerado, lote: str) -> Ejercicio:
@@ -144,9 +167,13 @@ def main(argumentos: list[str] | None = None) -> None:
     with SessionLocal() as sesion:
         if args.orden == "registrar":
             print(f"Plantillas registradas: {registrar_plantillas(sesion)}.")
+            if pendientes := pendientes_de_aprobacion(sesion):
+                print(f"Pendientes de aprobación: {', '.join(pendientes)}.")
         elif args.orden == "aprobar":
-            aprobar_plantilla(sesion, args.plantilla, args.revisor)
+            retirados = aprobar_plantilla(sesion, args.plantilla, args.revisor)
+            agregados = reponer_parametricos(sesion)
             print(f"Plantilla {args.plantilla} aprobada por {args.revisor}.")
+            print(f"Ejercicios retirados: {retirados}. Agregados: {sum(agregados.values())}.")
         else:
             agregados = reponer_parametricos(sesion)
             print(f"Ejercicios agregados: {sum(agregados.values())}.")
