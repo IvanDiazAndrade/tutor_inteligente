@@ -233,6 +233,46 @@ def test_agotados_los_reintentos_devuelve_none_y_registra_el_timeout(sesion):
     assert [ll.resultado for ll in _llamadas(sesion)] == ["timeout"]
 
 
+class ProveedorLento:
+    """Agota siempre el tiempo que le dan, avanzando el reloj de la prueba."""
+
+    nombre = "lento"
+
+    def __init__(self, reloj: Reloj):
+        self.reloj, self.tiempos = reloj, []
+
+    def completar(self, solicitud):
+        self.tiempos.append(solicitud.timeout)
+        self.reloj.ahora += solicitud.timeout
+        raise ErrorTransitorio("Request timeout")
+
+
+def _con_proveedor_lento() -> tuple[AdaptadorLLM, Reloj]:
+    reloj = Reloj()
+
+    def esperar(segundos: float) -> None:
+        reloj.ahora += segundos
+
+    proveedor = ProveedorLento(reloj)
+    return AdaptadorLLM(proveedor, get_settings(), reloj=reloj, esperar=esperar), reloj
+
+
+def test_el_nino_nunca_espera_mas_que_el_presupuesto_total(sesion):
+    """Con tres intentos de 8 s y sus esperas, la app se rendía mucho antes que el servidor."""
+    adaptador, reloj = _con_proveedor_lento()
+
+    assert adaptador.retroalimentacion(sesion, CTX) is None
+
+    assert reloj.ahora <= get_settings().llm_presupuesto_segundos == 7.0
+    assert adaptador.proveedor.tiempos == [5.0, 1.5]  # el segundo usa solo lo que queda
+
+
+def test_la_generacion_fuera_de_linea_no_usa_el_presupuesto(sesion):
+    adaptador, reloj = _con_proveedor_lento()
+    assert adaptador.triaje(sesion, 4, "{}") is None
+    assert adaptador.proveedor.tiempos == [get_settings().llm_timeout_fuera_de_linea] * 3
+
+
 def test_un_error_permanente_no_se_reintenta(sesion):
     proveedor = ProveedorSimulado([ErrorPermanente("clave inválida"), "no se usa"])
     adaptador = _adaptador(proveedor)

@@ -1096,7 +1096,9 @@ export interface operations {
   responder_estudiante_servidos__servido_id__respuestas_post: {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        'Idempotency-Key'?: string | null;
+      };
       path: {
         servido_id: string;
       };
@@ -1131,7 +1133,9 @@ export interface operations {
   pedir_pista_estudiante_servidos__servido_id__pistas_post: {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        'Idempotency-Key'?: string | null;
+      };
       path: {
         servido_id: string;
       };
@@ -1193,7 +1197,9 @@ export interface operations {
   resolver_juntos_estudiante_servidos__servido_id__resolver_juntos_post: {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        'Idempotency-Key'?: string | null;
+      };
       path: {
         servido_id: string;
       };

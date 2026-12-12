@@ -14,7 +14,7 @@ operación devuelve None y el orquestador usa su mensaje local (F6). La práctic
 import logging
 import time
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from decimal import Decimal
 from functools import lru_cache
@@ -22,6 +22,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from tutor.config import Settings, get_settings
@@ -161,6 +162,7 @@ class AdaptadorLLM:
         self.circuito = CircuitBreaker(
             self.ajustes.llm_fallos_para_corte, self.ajustes.llm_segundos_de_corte, reloj
         )
+        self._reloj = reloj
         self._esperar = esperar
 
     @property
@@ -297,6 +299,19 @@ class AdaptadorLLM:
             a.llm_precio_entrada_usd_mtok * entrada + a.llm_precio_salida_usd_mtok * salida
         ) / millon
 
+    def _registrar(self, bd: Session, fila: LlamadaLLM) -> None:
+        """Guarda la llamada y lo que anotó el filtro. Si mientras respondía el LLM se borró el
+        perfil, la llamada se registra sin sesión: su costo igual cuenta para el tope."""
+        bd.add(fila)
+        try:
+            bd.commit()
+        except IntegrityError:
+            bd.rollback()
+            log.warning("La sesión de práctica ya no existe: la llamada se registra sin ella.")
+            fila.sesion_id = None
+            bd.add(fila)
+            bd.commit()
+
     def _llamar(
         self,
         bd: Session,
@@ -311,6 +326,11 @@ class AdaptadorLLM:
         validar: Callable[[RespuestaLLM], bool] | None = None,
         fuera_de_linea: bool = False,
     ) -> RespuestaLLM | None:
+        """Llama al proveedor sin retener una conexión a la base.
+
+        Confirma `bd` antes de llamar y confirma el registro al terminar: quien la usa deja sus
+        datos coherentes antes, y después no debe contar con volver a leerlos (el perfil pudo
+        borrarse mientras tanto)."""
         if not self.habilitado:
             return None  # sin clave: modo local, nada que registrar
         a = self.ajustes
@@ -322,12 +342,14 @@ class AdaptadorLLM:
             sesion_id=sesion_id,
         )
 
-        if not self.circuito.permite():
-            bd.add(LlamadaLLM(**registro, resultado="degradado"))
+        disponible = self.circuito.permite()
+        gasto = self.gasto_del_mes(bd) if disponible else Decimal(0)
+        bd.commit()  # guarda lo de quien llama y devuelve la conexión al pool
+        if not disponible:
+            self._registrar(bd, LlamadaLLM(**registro, resultado="degradado"))
             return None
-        gasto = self.gasto_del_mes(bd)
         if gasto >= a.llm_tope_usd:
-            bd.add(LlamadaLLM(**registro, resultado="tope"))
+            self._registrar(bd, LlamadaLLM(**registro, resultado="tope"))
             log.error("Tope mensual de LLM alcanzado (US$%s): modo local.", gasto)
             return None
         if gasto >= a.llm_tope_usd * a.llm_alerta_fraccion:
@@ -346,8 +368,12 @@ class AdaptadorLLM:
             razonamiento=(a.llm_razonamiento_fuera_de_linea or None) if fuera_de_linea else None,
         )
         inicio = time.monotonic()
+        limite = None if fuera_de_linea else self._reloj() + a.llm_presupuesto_segundos
         resultado, respuesta = "error", None
         for intento in range(a.llm_reintentos + 1):
+            if limite is not None:
+                queda = limite - self._reloj()
+                solicitud = replace(solicitud, timeout=min(a.llm_timeout_segundos, queda))
             try:
                 respuesta = self.proveedor.completar(solicitud)
                 resultado = "ok"
@@ -355,8 +381,14 @@ class AdaptadorLLM:
             except ErrorTransitorio as e:
                 resultado = "timeout" if "timeout" in str(e).lower() else "error"
                 log.warning("LLM %s falló (intento %s): %s", operacion, intento + 1, e)
-                if intento < a.llm_reintentos:
-                    self._esperar(ESPERAS_REINTENTO[min(intento, len(ESPERAS_REINTENTO) - 1)])
+                if intento == a.llm_reintentos:
+                    break
+                espera = ESPERAS_REINTENTO[min(intento, len(ESPERAS_REINTENTO) - 1)]
+                if limite is not None and (
+                    limite - self._reloj() - espera < a.llm_minimo_para_reintentar
+                ):
+                    break  # no alcanza: mejor el mensaje local que hacer esperar más al niño
+                self._esperar(espera)
             except ErrorPermanente as e:
                 log.error("LLM %s falló sin reintento: %s", operacion, e)
                 resultado = "error"
@@ -365,11 +397,12 @@ class AdaptadorLLM:
         latencia = int((time.monotonic() - inicio) * 1000)
         if respuesta is None:
             self.circuito.fallo()
-            bd.add(LlamadaLLM(**registro, resultado=resultado, latencia_ms=latencia))
+            self._registrar(bd, LlamadaLLM(**registro, resultado=resultado, latencia_ms=latencia))
             return None
         self.circuito.exito()  # el proveedor respondió; que el filtro rechace no es una falla
         filtrada = validar is not None and not validar(respuesta)
-        bd.add(
+        self._registrar(
+            bd,
             LlamadaLLM(
                 **registro,
                 resultado="filtrado" if filtrada else "ok",
@@ -377,7 +410,7 @@ class AdaptadorLLM:
                 tokens_entrada=respuesta.tokens_entrada,
                 tokens_salida=respuesta.tokens_salida,
                 costo_usd=self._costo(respuesta.tokens_entrada, respuesta.tokens_salida),
-            )
+            ),
         )
         return None if filtrada else respuesta
 

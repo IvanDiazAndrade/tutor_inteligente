@@ -216,8 +216,9 @@ def generar_uno(
     if ej is None:
         return None
     version = adaptador.prompts.version("gen-ejercicio")
+    # Se agrega a la sesión al final: cada llamada al LLM hace commit, y un problema a medio
+    # verificar no debe quedar en el banco.
     fila = _fila(ej, unidad, nivel, lote, version)
-    sesion.add(fila)
 
     motivo = verificar(ej, unidad.curso, unidad.rango_numerico or {})
     if motivo is None and unidad.id in FRACCIONES and sin_fracciones_ni_decimales(ej.enunciado):
@@ -239,12 +240,14 @@ def generar_uno(
                 )
     if motivo:
         fila.estado, fila.motivo_descarte = "descartado", motivo
+        sesion.add(fila)
         return fila
 
     fila.respuesta_final = respuesta_canonica(ej.respuesta_final, ej.formato_respuesta)
     triaje = adaptador.triaje(sesion, unidad.curso, ej.model_dump_json())
     fila.veredicto_triaje = triaje.veredicto if triaje else None  # sin triaje: revisión normal
     fila.estado = "verificado"
+    sesion.add(fila)
     return fila
 
 

@@ -63,7 +63,11 @@ class Settings(BaseSettings):
 
     # Fijar aquí el snapshot exacto al configurar la cuenta (estrategia_llm.md §2).
     llm_modelo: str = "gpt-5.4-nano-2026-03-17"
-    llm_timeout_segundos: float = 8.0  # deja margen dentro del ≤ 10 s p90 de RNF-R1
+    # Con el niño esperando: límite de cada intento y de todos juntos, incluidas las esperas.
+    # El total deja margen dentro del ≤ 10 s p90 de RNF-R1 y bajo el límite de la app (20 s).
+    llm_timeout_segundos: float = 5.0
+    llm_presupuesto_segundos: float = 7.0
+    llm_minimo_para_reintentar: float = 1.5  # con menos tiempo, se usa el mensaje local
     llm_reintentos: int = 2  # solo ante errores transitorios (timeout, 429, 5xx)
     llm_fallos_para_corte: int = 5  # circuit breaker: fallos seguidos antes de cortar
     llm_segundos_de_corte: int = 60

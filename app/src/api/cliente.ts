@@ -1,6 +1,7 @@
 // Cliente HTTP de la API. En el emulador de Android, 10.0.2.2 es el "localhost" del PC.
 // Para un teléfono real o para Render, definir EXPO_PUBLIC_API_URL (ver .env.example).
 // Los tipos vienen de esquema.ts, generado desde el OpenAPI del backend (npm run api:tipos).
+import { claveDe, soltarClave } from '@/api/claves';
 import type { components } from '@/api/esquema';
 
 export type Esquemas = components['schemas'];
@@ -12,7 +13,10 @@ export type PanelApoderado = Esquemas['PanelApoderado'];
 
 export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'http://10.0.2.2:8000';
 
-const TIEMPO_MAXIMO_MS = 8000;
+// Siempre mayor que lo que puede tardar el servidor (hasta unos 7 s si el LLM está lento): si la
+// app se rinde antes, el niño ve un error aunque su respuesta sí se haya registrado. El margen
+// cubre también parte del arranque en frío de Render.
+const TIEMPO_MAXIMO_MS = 20000;
 
 // Error con el código HTTP y un mensaje listo para mostrar. estado 0 = sin conexión.
 export class ErrorApi extends Error {
@@ -24,13 +28,33 @@ export class ErrorApi extends Error {
   }
 }
 
-type Opciones = { cuerpo?: unknown; token?: string | null };
+// `firma` identifica una acción que no debe contarse dos veces al reintentar (ver claves.ts).
+type Opciones = { cuerpo?: unknown; token?: string | null; firma?: string };
 
 async function pedir<T>(
   metodo: 'GET' | 'POST' | 'PATCH' | 'DELETE',
   ruta: string,
   op: Opciones = {},
-) {
+): Promise<T> {
+  const { firma } = op;
+  try {
+    const datos = await enviar<T>(metodo, ruta, op);
+    if (firma) soltarClave(firma);
+    return datos;
+  } catch (e) {
+    // Sin respuesta o con un error del servidor, la acción pudo quedar hecha: se conserva la
+    // clave. Cualquier otro error (4xx) ya es una respuesta definitiva.
+    const definitivo = e instanceof ErrorApi && e.estado >= 400 && e.estado < 500;
+    if (firma && definitivo) soltarClave(firma);
+    throw e;
+  }
+}
+
+async function enviar<T>(
+  metodo: 'GET' | 'POST' | 'PATCH' | 'DELETE',
+  ruta: string,
+  op: Opciones,
+): Promise<T> {
   const controlador = new AbortController();
   const temporizador = setTimeout(() => controlador.abort(), TIEMPO_MAXIMO_MS);
   let respuesta: Response;
@@ -41,6 +65,7 @@ async function pedir<T>(
       headers: {
         ...(op.cuerpo !== undefined && { 'Content-Type': 'application/json' }),
         ...(op.token && { Authorization: `Bearer ${op.token}` }),
+        ...(op.firma && { 'Idempotency-Key': claveDe(op.firma) }),
       },
       body: op.cuerpo !== undefined ? JSON.stringify(op.cuerpo) : undefined,
     });
@@ -106,9 +131,13 @@ export const api = {
     pedir<RespuestaTutor>('POST', `/estudiante/servidos/${servidoId}/respuestas`, {
       token,
       cuerpo: { respuesta, tiempoSegundos },
+      firma: `respuestas:${servidoId}:${respuesta}`,
     }),
   pedirPista: (token: string, servidoId: string) =>
-    pedir<Esquemas['PistaTutor']>('POST', `/estudiante/servidos/${servidoId}/pistas`, { token }),
+    pedir<Esquemas['PistaTutor']>('POST', `/estudiante/servidos/${servidoId}/pistas`, {
+      token,
+      firma: `pistas:${servidoId}`,
+    }),
   noEntiendo: (token: string, servidoId: string) =>
     pedir<{ mensaje: string }>('POST', `/estudiante/servidos/${servidoId}/no-entiendo`, {
       token,
@@ -117,7 +146,7 @@ export const api = {
     pedir<Esquemas['ExplicacionGuiada']>(
       'POST',
       `/estudiante/servidos/${servidoId}/resolver-juntos`,
-      { token },
+      { token, firma: `resolver-juntos:${servidoId}` },
     ),
 };
 

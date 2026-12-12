@@ -236,6 +236,20 @@ class Intento(Base):
     creado_en: Mapped[datetime] = mapped_column(DateTime(timezone=True), **AHORA)
 
 
+class RespuestaGuardada(Base):
+    """Lo respondido a cada `Idempotency-Key` (ver idempotencia.py)."""
+
+    __tablename__ = "respuesta_guardada"
+
+    ejercicio_servido_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("ejercicio_servido.id", ondelete="CASCADE"), primary_key=True
+    )
+    operacion: Mapped[str] = mapped_column(Text, primary_key=True)
+    clave: Mapped[str] = mapped_column(Text, primary_key=True)
+    respuesta: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    creado_en: Mapped[datetime] = mapped_column(DateTime(timezone=True), **AHORA)
+
+
 class DominioOA(Base):
     __tablename__ = "dominio_oa"
     __table_args__ = (

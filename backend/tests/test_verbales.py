@@ -142,6 +142,21 @@ def test_genera_hasta_completar_cada_celda_y_queda_esperando_revision(sesion, ca
     assert reponer_verbales(sesion, adaptador, unidades=["4B-OA7"]).verificados == 0
 
 
+def test_un_problema_a_medio_verificar_no_queda_en_el_banco(sesion, catalogo):
+    """Cada llamada al LLM hace commit: el borrador no puede guardarse antes de terminar."""
+    proveedor, durante_el_triaje = simulador(), []
+    responder = proveedor._funcion
+
+    def espiar(solicitud):
+        if solicitud.esquema is VeredictoTriaje:
+            durante_el_triaje.append(len(_llm(sesion)))
+        return responder(solicitud)
+
+    proveedor._funcion = espiar
+    reponer_verbales(sesion, _adaptador(proveedor), random.Random(1), ["4B-OA3"])
+    assert durante_el_triaje and durante_el_triaje == list(range(len(durante_el_triaje)))
+
+
 def test_un_paso_mal_calculado_se_descarta_con_su_motivo(sesion, catalogo):
     adaptador = _adaptador(simulador(lambda n: problema_dinero(n, paso_mal=(n == 1))))
     resultado = reponer_verbales(sesion, adaptador, random.Random(1), ["4B-OA7"])

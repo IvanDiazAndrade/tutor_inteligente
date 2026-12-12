@@ -4,6 +4,11 @@ Reúne el banco (F1), el corrector (AD-2), el motor adaptativo y la gamificació
 redacta: la corrección, los puntos y el índice ya están decididos antes de llamarlo. Todo texto
 del LLM pasa por los filtros deterministas (§6 de modelo_pedagogico.md) antes de personalizarse
 con el alias; si falta la clave, falla o se filtra, se usa el mensaje local (F6).
+
+Orden de cada operación con el LLM: bloquear el ejercicio servido, hacer todos los cambios,
+preparar la respuesta con el mensaje local y recién entonces llamar. El adaptador confirma antes
+de llamar, así que durante la espera no se retienen ni la conexión ni el bloqueo. Al volver solo
+se reemplaza el texto, sin leer la base: el perfil pudo borrarse mientras tanto.
 """
 
 import logging
@@ -13,7 +18,7 @@ from datetime import UTC, datetime
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
-from tutor import mensajes
+from tutor import idempotencia, mensajes
 from tutor.config import get_settings
 from tutor.dominio.banco import NIVELES
 from tutor.dominio.columnas import con_bloque, separar_bloque
@@ -71,12 +76,13 @@ def _contexto(sesion: Session, estudiante: Estudiante, ejercicio: Ejercicio) -> 
 
 def _filtro(sesion: Session, servido: EjercicioServido, operacion: str, rechaza):
     """Filtro para el adaptador: lo rechazado se registra (evento_filtro) y no se muestra."""
+    servido_id = servido.id
 
     def aceptable(texto: str) -> bool:
         if rechaza(texto):
             sesion.add(
                 EventoFiltro(
-                    ejercicio_servido_id=servido.id, operacion=operacion, texto_bloqueado=texto
+                    ejercicio_servido_id=servido_id, operacion=operacion, texto_bloqueado=texto
                 )
             )
             return False
@@ -220,15 +226,21 @@ def servir(sesion: Session, estudiante: Estudiante, unidad_id: str) -> Ejercicio
 # Responder (F2) --------------------------------------------------------------------------
 
 
-def _servido_en_curso(
+def _bloquear_servido(
     sesion: Session, estudiante: Estudiante, servido_id: uuid.UUID
 ) -> EjercicioServido:
-    servido = sesion.get(EjercicioServido, servido_id)
+    """Bloquea la fila hasta el próximo commit: las peticiones simultáneas sobre un mismo
+    ejercicio pasan de a una, y cada una ve lo que dejó la anterior."""
+    servido = sesion.get(EjercicioServido, servido_id, with_for_update=True, populate_existing=True)
     if servido is None or servido.estudiante_id != estudiante.id:
         raise NoEncontrado("Ejercicio no encontrado.")
+    return servido
+
+
+def _exigir_en_curso(servido: EjercicioServido) -> None:
+    """Va después de buscar la clave: reintentar la respuesta correcta no es un error."""
     if servido.estado != "en_curso":
         raise NoPermitido("Este ejercicio ya terminó.")
-    return servido
 
 
 def responder(
@@ -238,9 +250,13 @@ def responder(
     respuesta: str,
     tiempo_segundos: int,
     adaptador: AdaptadorLLM | None = None,
+    clave: str | None = None,
 ) -> RespuestaTutor:
     ajustes = get_settings()
-    servido = _servido_en_curso(sesion, estudiante, servido_id)
+    servido = _bloquear_servido(sesion, estudiante, servido_id)
+    if guardada := idempotencia.buscar(sesion, servido_id, "respuestas", clave):
+        return RespuestaTutor.model_validate(guardada)
+    _exigir_en_curso(servido)
     ejercicio = sesion.get(Ejercicio, servido.ejercicio_id)
     resultado = corregir(respuesta, ejercicio)
     restantes = ajustes.max_pistas - servido.pistas_usadas
@@ -295,12 +311,12 @@ def responder(
 
     if correcta:
         # El refuerzo es siempre local: la ruta correcta no gasta tokens (§3).
-        degradado = not _habilitado(adaptador)
         servido.estado = "resuelto"
         servido.terminado_en = ahora
-        estudiante.puntaje_total += puntos
+        # La suma la hace la base: dos peticiones a la vez no se pisan el total.
+        estudiante.puntaje_total = Estudiante.puntaje_total + puntos
         practica = sesion.get(Sesion, servido.sesion_id)
-        practica.puntaje_obtenido += puntos
+        practica.puntaje_obtenido = Sesion.puntaje_obtenido + puntos
         mensaje = mensajes.refuerzo(estado.racha, cambio == "sube")
         if not dominada_antes and banda(estado.indice) == "Dominado":
             # La unidad llega a 3 estrellas: insignia (CU-5). Se avisa una vez, al ganarla.
@@ -311,34 +327,14 @@ def responder(
         mensaje += f" Ganaste {puntos} puntos."
     else:
         servido.fallos += 1
-        mensaje = None
-        if _habilitado(adaptador):
-            ctx = ContextoError(
-                **_contexto(sesion, estudiante, ejercicio),
-                # Solo llega aquí una respuesta que el corrector leyó como número o fracción.
-                respuesta_estudiante=respuesta.strip(),
-                causa=resultado.error_comun["causa"] if resultado.error_comun else None,
-                pistas_vistas=servido.pistas_usadas,
-                fallos=servido.fallos,
-            )
-            aceptable = _filtro(
-                sesion,
-                servido,
-                "generarRetroalimentacion",
-                lambda t: mensajes.revela(t, ejercicio.respuesta_final, ejercicio.enunciado),
-            )
-            mensaje = adaptador.retroalimentacion(sesion, ctx, servido.sesion_id, aceptable)
-        degradado = mensaje is None
-        if mensaje is None:
-            mensaje = mensajes.error_local(
-                resultado.error_comun,
-                ejercicio.solucion_referencia,
-                ejercicio.respuesta_final,
-                ejercicio.enunciado,
-            )
+        mensaje = mensajes.error_local(
+            resultado.error_comun,
+            ejercicio.solucion_referencia,
+            ejercicio.respuesta_final,
+            ejercicio.enunciado,
+        )
         mensaje = mensajes.personalizar(mensaje, estudiante.alias)
-    sesion.commit()
-    return RespuestaTutor(
+    salida = RespuestaTutor(
         resultado=resultado.estado,
         mensaje=mensaje,
         puntos=puntos,
@@ -348,8 +344,33 @@ def responder(
         ),
         cambio_nivel=cambio,
         insignia=insignia,
-        degradado=degradado,
+        degradado=not correcta or not _habilitado(adaptador),
     )
+    idempotencia.guardar(sesion, servido_id, "respuestas", clave, salida)
+
+    if not correcta and _habilitado(adaptador):
+        alias = estudiante.alias
+        ctx = ContextoError(
+            **_contexto(sesion, estudiante, ejercicio),
+            # Solo llega aquí una respuesta que el corrector leyó como número o fracción.
+            respuesta_estudiante=respuesta.strip(),
+            causa=resultado.error_comun["causa"] if resultado.error_comun else None,
+            pistas_vistas=servido.pistas_usadas,
+            fallos=servido.fallos,
+        )
+        aceptable = _filtro(
+            sesion,
+            servido,
+            "generarRetroalimentacion",
+            lambda t: mensajes.revela(t, ejercicio.respuesta_final, ejercicio.enunciado),
+        )
+        texto = adaptador.retroalimentacion(sesion, ctx, servido.sesion_id, aceptable)
+        if texto is not None:
+            salida.mensaje = mensajes.personalizar(texto, alias)
+            salida.degradado = False
+            idempotencia.reemplazar(sesion, servido_id, "respuestas", clave, salida)
+    sesion.commit()
+    return salida
 
 
 # Pistas (F3) y "No entiendo" ---------------------------------------------------------------
@@ -401,26 +422,38 @@ def pedir_pista(
     estudiante: Estudiante,
     servido_id: uuid.UUID,
     adaptador: AdaptadorLLM | None = None,
+    clave: str | None = None,
 ) -> PistaTutor:
     ajustes = get_settings()
-    servido = _servido_en_curso(sesion, estudiante, servido_id)
+    servido = _bloquear_servido(sesion, estudiante, servido_id)
+    if guardada := idempotencia.buscar(sesion, servido_id, "pistas", clave):
+        return PistaTutor.model_validate(guardada)
+    _exigir_en_curso(servido)
     if servido.pistas_usadas >= ajustes.max_pistas:
         raise NoPermitido("Ya usaste todas las pistas de este ejercicio.")
     ejercicio = sesion.get(Ejercicio, servido.ejercicio_id)
     servido.pistas_usadas += 1  # el descuento se aplica al responder (RF-G1, §1 del modelo)
     numero = servido.pistas_usadas
-    texto = _pista_llm(sesion, estudiante, servido, ejercicio, adaptador, numero, False)
-    if texto is None:
-        texto = mensajes.sin_revelar(
-            ejercicio.pistas[numero - 1], ejercicio.respuesta_final, ejercicio.enunciado
-        )
-    texto = mensajes.personalizar(texto, estudiante.alias)
-    sesion.commit()
-    return PistaTutor(
+    alias = estudiante.alias
+
+    def con_texto(texto: str) -> str:
+        return f"Pista {numero}: {mensajes.personalizar(texto, alias)}"
+
+    local = mensajes.sin_revelar(
+        ejercicio.pistas[numero - 1], ejercicio.respuesta_final, ejercicio.enunciado
+    )
+    salida = PistaTutor(
         numero=numero,
-        mensaje=f"Pista {numero}: {texto}",
+        mensaje=con_texto(local),
         pistas_restantes=ajustes.max_pistas - numero,
     )
+    idempotencia.guardar(sesion, servido_id, "pistas", clave, salida)
+    texto = _pista_llm(sesion, estudiante, servido, ejercicio, adaptador, numero, False)
+    if texto is not None:
+        salida.mensaje = con_texto(texto)
+        idempotencia.reemplazar(sesion, servido_id, "pistas", clave, salida)
+    sesion.commit()
+    return salida
 
 
 def no_entiendo(
@@ -431,16 +464,17 @@ def no_entiendo(
 ) -> str:
     """Re-explicación: no descuenta (pedir aclaración no es pedir ayuda extra). Explica más
     simple la última pista vista (o la estrategia, si aún no pidió pistas), sin avanzar."""
-    servido = _servido_en_curso(sesion, estudiante, servido_id)
+    servido = _bloquear_servido(sesion, estudiante, servido_id)
+    _exigir_en_curso(servido)
     ejercicio = sesion.get(Ejercicio, servido.ejercicio_id)
     numero = max(servido.pistas_usadas, 1)
+    alias = estudiante.alias
+    local = mensajes.reexplicacion_local(
+        ejercicio.pistas, ejercicio.respuesta_final, ejercicio.enunciado
+    )
+    # No cambia nada propio; los registros de la llamada los confirma el adaptador.
     texto = _pista_llm(sesion, estudiante, servido, ejercicio, adaptador, numero, True)
-    if texto is None:
-        texto = mensajes.reexplicacion_local(
-            ejercicio.pistas, ejercicio.respuesta_final, ejercicio.enunciado
-        )
-    sesion.commit()  # registros de llamada_llm y evento_filtro
-    return mensajes.personalizar(texto, estudiante.alias)
+    return mensajes.personalizar(local if texto is None else texto, alias)
 
 
 # Resolvamos juntos (RF-P7) -----------------------------------------------------------------
@@ -451,30 +485,20 @@ def resolver_juntos(
     estudiante: Estudiante,
     servido_id: uuid.UUID,
     adaptador: AdaptadorLLM | None = None,
+    clave: str | None = None,
 ) -> ExplicacionGuiada:
     """Tras N fallos: se narra la solución del ejercicio original (ahí sí puede verse su
     respuesta) y se sirve un análogo de la misma celda, que cuenta como intento normal. El
     original se cierra sin más penalización: los fallos ya movieron el índice."""
     ajustes = get_settings()
-    servido = _servido_en_curso(sesion, estudiante, servido_id)
+    servido = _bloquear_servido(sesion, estudiante, servido_id)
+    if guardada := idempotencia.buscar(sesion, servido_id, "resolver-juntos", clave):
+        return ExplicacionGuiada.model_validate(guardada)
+    _exigir_en_curso(servido)
     if servido.fallos < ajustes.fallos_para_resolver_juntos:
         raise NoPermitido("Primero intenta resolverlo.")
     ejercicio = sesion.get(Ejercicio, servido.ejercicio_id)
-    pasos = None
-    if _habilitado(adaptador):
-        # La narración puede mostrar la respuesta, pero no inventar ni cambiar números.
-        permitido = " ".join([ejercicio.enunciado, *ejercicio.solucion_referencia])
-        aceptable = _filtro(
-            sesion,
-            servido,
-            "narrarExplicacionGuiada",
-            lambda t: mensajes.numeros_nuevos(t, permitido),
-        )
-        ctx = ContextoEjercicio(**_contexto(sesion, estudiante, ejercicio))
-        pasos = adaptador.explicacion_guiada(sesion, ctx, servido.sesion_id, aceptable)
-    if pasos is None:
-        pasos = list(ejercicio.solucion_referencia)
-    pasos = [mensajes.personalizar(paso, estudiante.alias) for paso in pasos]
+    alias = estudiante.alias
     servido.estado = "explicado"
     servido.terminado_en = datetime.now(UTC)
 
@@ -495,5 +519,25 @@ def resolver_juntos(
         sesion.add(nuevo)
         sesion.flush()
         para_estudiante = _para_estudiante(nuevo, analogo, unidad)
+    salida = ExplicacionGuiada(
+        pasos=[mensajes.personalizar(paso, alias) for paso in ejercicio.solucion_referencia],
+        analogo=para_estudiante,
+    )
+    idempotencia.guardar(sesion, servido_id, "resolver-juntos", clave, salida)
+
+    if _habilitado(adaptador):
+        # La narración puede mostrar la respuesta, pero no inventar ni cambiar números.
+        permitido = " ".join([ejercicio.enunciado, *ejercicio.solucion_referencia])
+        aceptable = _filtro(
+            sesion,
+            servido,
+            "narrarExplicacionGuiada",
+            lambda t: mensajes.numeros_nuevos(t, permitido),
+        )
+        ctx = ContextoEjercicio(**_contexto(sesion, estudiante, ejercicio))
+        pasos = adaptador.explicacion_guiada(sesion, ctx, servido.sesion_id, aceptable)
+        if pasos is not None:
+            salida.pasos = [mensajes.personalizar(paso, alias) for paso in pasos]
+            idempotencia.reemplazar(sesion, servido_id, "resolver-juntos", clave, salida)
     sesion.commit()
-    return ExplicacionGuiada(pasos=pasos, analogo=para_estudiante)
+    return salida

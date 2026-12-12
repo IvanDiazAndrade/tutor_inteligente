@@ -152,8 +152,7 @@ def api_real(motor):
             )
 
 
-@pytest.fixture
-def estudiante(sesion):
+def crear_estudiante_con_banco(sesion: Session):
     """Estudiante de 5° con el banco de 5B-OA4 (división con resto) listo para practicar."""
     from tutor.catalogo import RUTA_POR_DEFECTO, cargar_catalogo, leer_catalogo
     from tutor.dominio.banco import aprobar_plantilla, registrar_plantillas, reponer_parametricos
@@ -172,6 +171,11 @@ def estudiante(sesion):
     sesion.add(estudiante)
     sesion.commit()
     return estudiante
+
+
+@pytest.fixture
+def estudiante(sesion):
+    return crear_estudiante_con_banco(sesion)
 
 
 @pytest.fixture

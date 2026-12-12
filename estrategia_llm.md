@@ -56,8 +56,8 @@ Regla operativa: el Adaptador expone funciones que **solo aceptan estos campos**
 
 ## 5. Resiliencia
 
-- **Timeout por llamada: 8 s** (deja margen dentro del ≤10 s p90 de RNF-R1 contando el filtro y la red del cliente).
-- **Reintentos: 2**, con backoff (0,5 s → 2 s), solo ante errores transitorios (timeout, 429, 5xx); nunca ante contenido filtrado (eso va directo a fallback local).
+- **Tiempo máximo: 5 s por intento y 7 s en total**, contando reintentos y esperas (deja margen dentro del ≤10 s p90 de RNF-R1, con el filtro y la red del cliente). La app espera hasta 20 s, siempre más que el servidor. La generación fuera de línea usa 90 s por intento, sin total.
+- **Reintentos: 2**, con backoff (0,5 s → 2 s), solo ante errores transitorios (timeout, 429, 5xx) y si quedan al menos 1,5 s del total; nunca ante contenido filtrado (eso va directo a fallback local).
 - **Circuit breaker**: 5 fallos consecutivos → el Adaptador se declara degradado por 60 s y todas las operaciones usan su fallback (F6); reintento de sondeo al expirar. La práctica **nunca se interrumpe**: por diseño, cada operación tiene fallback local (tabla §3).
 - Registro por llamada: operación, tokens in/out, latencia, resultado, `versionPrompt` — alimenta la contabilidad (RNF-C1) y el análisis de calidad por versión.
 
