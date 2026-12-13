@@ -43,14 +43,15 @@ tenga la clave de OpenAI (estrategia_llm.md).
   SELECT operacion, texto_bloqueado FROM evento_filtro ORDER BY id DESC LIMIT 10;
   ```
 
-  `resultado` puede ser `ok`, `filtrado` (el filtro lo descartó), `timeout` o `error` (se
-  reintentó dos veces), `degradado` (circuit breaker abierto tras 5 fallos seguidos, por 60 s)
+  `resultado` puede ser `ok`, `filtrado` (el filtro lo descartó), `timeout` o `error` (una fila
+  por intento; si el error trae tokens, la respuesta llegó pero no sirvió), `degradado` (circuit breaker abierto tras 5 fallos seguidos, por 60 s)
   o `tope` (se alcanzó el tope mensual).
 
 ## Ajustes disponibles
 
 Todos en `backend/tutor/config.py`, sobreescribibles por variable de entorno:
-`LLM_TIMEOUT_SEGUNDOS` (8), `LLM_REINTENTOS` (2), `LLM_FALLOS_PARA_CORTE` (5),
+`LLM_TIMEOUT_SEGUNDOS` (5, por intento), `LLM_PRESUPUESTO_SEGUNDOS` (7, en total),
+`LLM_REINTENTOS` (2), `LLM_FALLOS_PARA_CORTE` (5),
 `LLM_SEGUNDOS_DE_CORTE` (60), `LLM_TOPE_USD` (5) y `LLM_ALERTA_FRACCION` (0,8).
 
 Los prompts están en `/prompts` y declaran su versión en la primera línea; esa versión se guarda

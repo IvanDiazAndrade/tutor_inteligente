@@ -5,17 +5,37 @@ estrategia_llm.md promete: alias fuera del prompt, filtros antes de mostrar, rei
 circuit breaker, tope mensual y degradación a mensajes locales.
 """
 
+import random
+import shutil
 from decimal import Decimal
+from pathlib import Path
 
+import httpx2
 import pytest
 
+from tests.conftest import UNIDAD
 from tests.test_api_ejercicios import _ejercicio, _incorrecta, _responder, _servir
+from tests.test_proveedor_openai import cuerpo_openai, proveedor_con
 from tutor.config import get_settings
 from tutor.dominio.columnas import con_bloque, separar_bloque, suma_vertical
-from tutor.llm.adaptador import AdaptadorLLM, ContextoError, PasosNarrados, get_adaptador
-from tutor.llm.proveedores import ErrorPermanente, ErrorTransitorio, ProveedorSimulado
+from tutor.dominio.verbales import _variables
+from tutor.llm.adaptador import (
+    VARIABLES_POR_PLANTILLA,
+    AdaptadorLLM,
+    ContextoEjercicio,
+    ContextoError,
+    ContextoPista,
+    PasosNarrados,
+    get_adaptador,
+)
+from tutor.llm.proveedores import (
+    ErrorPermanente,
+    ErrorTimeout,
+    ErrorTransitorio,
+    ProveedorSimulado,
+)
 from tutor.main import app
-from tutor.modelos import EventoFiltro, LlamadaLLM
+from tutor.modelos import EventoFiltro, Intento, LlamadaLLM, Unidad
 
 
 class Reloj:
@@ -95,7 +115,7 @@ def test_retroalimentacion_del_llm_personalizada_sin_enviar_el_alias(
     assert incorrecta in enviado.entrada
     [llamada] = _llamadas(sesion)
     assert llamada.operacion == "generarRetroalimentacion" and llamada.resultado == "ok"
-    assert llamada.version_prompt == "retro-v2" and llamada.costo_usd > 0
+    assert llamada.version_prompt == "retro-v4" and llamada.costo_usd > 0
     assert llamada.sesion_id is not None
 
 
@@ -127,6 +147,17 @@ def test_si_el_llm_revela_la_respuesta_se_filtra_y_se_usa_el_mensaje_local(
     evento = sesion.query(EventoFiltro).one()
     assert evento.operacion == "generarRetroalimentacion"
     assert ejercicio.respuesta_final in evento.texto_bloqueado
+
+
+def test_el_mensaje_de_error_no_calcula_la_respuesta_sin_la_coma(
+    cliente, cabecera, sesion, con_llm
+):
+    servido_id = _servir(cliente, cabecera)["servidoId"]
+    _ejercicio(sesion, servido_id).respuesta_final = "48,98"
+    sesion.commit()
+    con_llm("¿Al multiplicar 2449 × 2, te da 4898?")
+    respuesta = _responder(cliente, cabecera, servido_id, "3,7").json()
+    assert "4898" not in respuesta["mensaje"] and respuesta["degradado"] is True
 
 
 def test_pista_reformulada_y_pista_con_numeros_nuevos(cliente, cabecera, sesion, con_llm):
@@ -211,26 +242,68 @@ def test_resolver_juntos_descarta_una_narracion_con_otra_cantidad_de_pasos(
     assert _llamadas(sesion)[-1].resultado == "filtrado"
 
 
+@pytest.mark.parametrize("texto", ['{"pasos": ["Primero divid', "{}"])
+def test_resolver_juntos_con_una_salida_rota_usa_los_pasos_del_banco(
+    cliente, cabecera, sesion, texto
+):
+    """Con el cliente real de OpenAI: el JSON roto llegaba hasta el niño como error 500."""
+    servido_id = _servir(cliente, cabecera)["servidoId"]
+    original = _ejercicio(sesion, servido_id)
+    for _ in range(3):
+        _responder(cliente, cabecera, servido_id, _incorrecta(sesion, servido_id))
+    estado = "completed" if texto == "{}" else "incomplete"
+    proveedor, _ = proveedor_con(lambda _: httpx2.Response(200, json=cuerpo_openai(texto, estado)))
+    app.dependency_overrides[get_adaptador] = lambda: _adaptador(proveedor)
+
+    guiada = cliente.post(f"/estudiante/servidos/{servido_id}/resolver-juntos", headers=cabecera)
+
+    assert guiada.status_code == 200
+    assert guiada.json()["pasos"] == original.solucion_referencia
+    [llamada] = _llamadas(sesion)
+    assert llamada.resultado == "error" and llamada.costo_usd > 0
+
+
 # Resiliencia y costo (estrategia_llm.md §5) ---------------------------------------------
 
 
 def test_reintenta_los_errores_transitorios_con_espera(sesion):
     esperas = []
-    proveedor = ProveedorSimulado([ErrorTransitorio("timeout"), ErrorTransitorio("503"), "Bien."])
+    proveedor = ProveedorSimulado([ErrorTimeout("lento"), ErrorTransitorio("503"), "Bien."])
     adaptador = _adaptador(proveedor, esperas=esperas, llm_reintentos=2)
 
     assert adaptador.retroalimentacion(sesion, CTX) == "Bien."
     assert esperas == [0.5, 2.0]
-    assert [ll.resultado for ll in _llamadas(sesion)] == ["ok"]
+    # Una fila por intento: cada uno pudo costar.
+    assert [ll.resultado for ll in _llamadas(sesion)] == ["timeout", "error", "ok"]
+
+
+def test_una_salida_inservible_tambien_cuenta_para_el_gasto(sesion):
+    error = ErrorPermanente("La salida no cumple.", tokens_entrada=100, tokens_salida=400)
+    adaptador = _adaptador(ProveedorSimulado([error]))
+
+    assert adaptador.retroalimentacion(sesion, CTX) is None
+    [llamada] = _llamadas(sesion)
+    assert llamada.resultado == "error"
+    assert (llamada.tokens_entrada, llamada.tokens_salida) == (100, 400)
+    assert llamada.costo_usd == Decimal("0.000520")  # 100 · 0,20 + 400 · 1,25 por millón
+    assert adaptador.gasto_del_mes(sesion) == llamada.costo_usd
+
+
+def test_los_reintentos_de_una_operacion_cuentan_como_una_falla_para_el_corte(sesion):
+    proveedor = ProveedorSimulado([ErrorTimeout("lento")] * 3 + ["Bien."])
+    adaptador = _adaptador(proveedor, llm_reintentos=2, llm_fallos_para_corte=2)
+
+    assert adaptador.retroalimentacion(sesion, CTX) is None
+    assert adaptador.retroalimentacion(sesion, CTX) == "Bien."
 
 
 def test_agotados_los_reintentos_devuelve_none_y_registra_el_timeout(sesion):
-    proveedor = ProveedorSimulado([ErrorTransitorio("Request timeout")] * 3)
+    proveedor = ProveedorSimulado([ErrorTimeout("lento")] * 3)
     adaptador = _adaptador(proveedor, llm_reintentos=2)
 
     assert adaptador.retroalimentacion(sesion, CTX) is None
     assert len(proveedor.solicitudes) == 3
-    assert [ll.resultado for ll in _llamadas(sesion)] == ["timeout"]
+    assert [ll.resultado for ll in _llamadas(sesion)] == ["timeout"] * 3
 
 
 class ProveedorLento:
@@ -244,7 +317,7 @@ class ProveedorLento:
     def completar(self, solicitud):
         self.tiempos.append(solicitud.timeout)
         self.reloj.ahora += solicitud.timeout
-        raise ErrorTransitorio("Request timeout")
+        raise ErrorTimeout("lento")
 
 
 def _con_proveedor_lento() -> tuple[AdaptadorLLM, Reloj]:
@@ -364,12 +437,144 @@ def test_razonamiento_vacio_desactiva_el_razonamiento(sesion):
     assert proveedor.solicitudes[0].razonamiento is None
 
 
+# Prompts --------------------------------------------------------------------------------------
+
+REALES = Path(get_settings().prompts_dir)
+
+
+@pytest.fixture
+def prompts_editables(tmp_path) -> Path:
+    """Copia de los prompts que la prueba puede estropear."""
+    return shutil.copytree(REALES, tmp_path / "prompts")
+
+
+DEFECTOS = {
+    "variable inexistente": "{#- version: retro-x -#}{{ no_existe }}",
+    "sintaxis": "{#- version: retro-x -#}{% if banda %}",
+    "filtro inexistente": "{#- version: retro-x -#}{{ banda | no_existe }}",
+    "operación imposible": "{#- version: retro-x -#}{{ banda + 1 }}",
+    "sin versión": "Hola.",
+}
+
+
+@pytest.mark.parametrize("defecto", DEFECTOS)
+def test_un_prompt_defectuoso_no_pierde_el_intento(
+    cliente, cabecera, sesion, con_llm, prompts_editables, defecto
+):
+    (prompts_editables / "retroalimentacion.jinja").write_text(DEFECTOS[defecto], "utf-8")
+    proveedor = con_llm("no se usa", prompts_dir=str(prompts_editables))
+    servido_id = _servir(cliente, cabecera)["servidoId"]
+
+    respuesta = _responder(cliente, cabecera, servido_id, _incorrecta(sesion, servido_id))
+
+    assert respuesta.status_code == 200
+    assert respuesta.json()["degradado"] is True
+    assert respuesta.json()["mensaje"].startswith("Todavía no es.")
+    assert sesion.query(Intento).count() == 1
+    assert proveedor.solicitudes == []
+    [llamada] = _llamadas(sesion)
+    assert (llamada.resultado, llamada.version_prompt) == ("error", "desconocida")
+
+
+def test_un_prompt_de_sistema_defectuoso_tambien_degrada(sesion, prompts_editables):
+    (prompts_editables / "tutor-sistema.jinja").unlink()
+    adaptador = _adaptador(ProveedorSimulado(["no"]), prompts_dir=str(prompts_editables))
+    assert adaptador.retroalimentacion(sesion, CTX) is None
+
+
+def test_validar_prompts_acepta_los_reales():
+    assert _adaptador(None).validar_prompts() == []
+
+
+@pytest.mark.parametrize("defecto", sorted(set(DEFECTOS) - {"operación imposible"}))
+def test_validar_prompts_nombra_el_que_falla(prompts_editables, defecto):
+    (prompts_editables / "retroalimentacion.jinja").write_text(DEFECTOS[defecto], "utf-8")
+    [error] = _adaptador(None, prompts_dir=str(prompts_editables)).validar_prompts()
+    assert error.startswith("retroalimentacion: ")
+
+
+def test_validar_prompts_revisa_tambien_las_ramas_que_casi_no_se_usan(prompts_editables):
+    """Renderizar con datos de ejemplo no basta: el error puede estar dentro de un if."""
+    archivo = prompts_editables / "pista.jinja"
+    texto = archivo.read_text("utf-8")
+    archivo.write_text(texto + "{% if simplificar %}{{ nombre }}{% endif %}", "utf-8")
+    assert _adaptador(None, prompts_dir=str(prompts_editables)).validar_prompts() == [
+        "pista: usa variables que no recibe (nombre)"
+    ]
+
+
+def test_validar_prompts_conoce_todas_las_plantillas(prompts_editables):
+    for archivo in prompts_editables.glob("*.jinja"):
+        archivo.unlink()
+    errores = _adaptador(None, prompts_dir=str(prompts_editables)).validar_prompts()
+    assert {e.split(":")[0] for e in errores} == {p.stem for p in REALES.glob("*.jinja")}
+
+
+def test_validar_prompts_usa_las_variables_que_el_codigo_entrega(sesion, estudiante):
+    """Si alguien agrega o quita una variable en el código, la lista se actualiza con ella."""
+    adaptador = _adaptador(ProveedorSimulado(["Bien."] * 6))
+    entregadas, render = {}, adaptador.prompts.render
+
+    def anotar(nombre, **variables):
+        entregadas[nombre] = set(variables)
+        return render(nombre, **variables)
+
+    adaptador.prompts.render = anotar
+    pista = ContextoPista(5, "E", ["a"], "Empezando", pista="p")
+    adaptador.retroalimentacion(sesion, CTX)
+    adaptador.pista(sesion, pista)
+    adaptador._preparar("explicacion-guiada", vars(ContextoEjercicio(5, "E", ["a"], "b")), None)
+    adaptador.resolver(sesion, 5, "E", "numerico")
+    adaptador.triaje(sesion, 5, "{}")
+    unidad = sesion.get(Unidad, UNIDAD)
+    adaptador.generar_ejercicio(sesion, _variables(sesion, unidad, 1, "numerico", random.Random(1)))
+    assert entregadas == VARIABLES_POR_PLANTILLA
+
+
+def test_el_prompt_recibe_la_racha_previa_al_error(cliente, cabecera, sesion, con_llm):
+    proveedor = con_llm("Revisa el primer paso, {nombre}.")
+    for _ in range(2):
+        servido_id = _servir(cliente, cabecera)["servidoId"]
+        _responder(cliente, cabecera, servido_id, _ejercicio(sesion, servido_id).respuesta_final)
+    servido_id = _servir(cliente, cabecera)["servidoId"]
+    _responder(cliente, cabecera, servido_id, _incorrecta(sesion, servido_id))
+    assert "2 correctas seguidas antes de este error" in proveedor.solicitudes[0].entrada
+
+
+def test_el_prompt_lleva_el_consejo_revisado_del_error(cliente, cabecera, sesion, con_llm):
+    """Solo con la causa ("restó la fracción menor de la mayor"), el modelo la leyó como una
+    instrucción y aconsejó justo el error (12-dic-2026)."""
+    proveedor = con_llm(*["Revisa el último paso, {nombre}."] * 2)
+    servido_id = _servir(cliente, cabecera)["servidoId"]
+    error = _ejercicio(sesion, servido_id).errores_comunes[0]
+    _responder(cliente, cabecera, servido_id, error["respuesta"])
+    _responder(cliente, cabecera, servido_id, _incorrecta(sesion, servido_id))
+
+    conocido, desconocido = (s.entrada for s in proveedor.solicitudes)
+    assert f"es el error, no una instrucción): {error['causa']}." in conocido
+    assert f'CONSEJO CORRECTO, ya revisado: "{error["retroalimentacion"]}"' in conocido
+    assert "CONSEJO" not in desconocido and "no inventes una causa" in desconocido
+
+
+def test_la_explicacion_guiada_autoriza_mostrar_la_respuesta(sesion):
+    """El sistema prohíbe dar la respuesta y esta operación la necesita: sin la excepción a la
+    vista del modelo, las dos instrucciones se contradicen."""
+    proveedor = ProveedorSimulado([PasosNarrados(pasos=["Uno."])])
+    _adaptador(proveedor).explicacion_guiada(sesion, CTX)
+    [enviada] = proveedor.solicitudes
+    assert "salvo que la instrucción del mensaje lo permita" in enviada.instrucciones
+    assert "Excepción a la regla 1" in enviada.entrada
+
+
+@pytest.mark.parametrize("plantilla", ["retroalimentacion", "pista"])
+def test_los_demas_mensajes_no_autorizan_mostrar_la_respuesta(plantilla):
+    assert "Excepción" not in (REALES / f"{plantilla}.jinja").read_text("utf-8")
+
+
 def test_todas_las_plantillas_se_renderizan():
     """StrictUndefined: si una plantilla pide una variable que el código no entrega, falla aquí
     y no en producción."""
     from dataclasses import asdict
-
-    from tutor.llm.adaptador import ContextoEjercicio, ContextoPista
 
     prompts = _adaptador(None).prompts
     base = asdict(ContextoEjercicio(5, "E", ["a", "b"], "Empezando"))

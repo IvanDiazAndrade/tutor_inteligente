@@ -11,7 +11,7 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
-from jinja2 import Environment, FileSystemLoader, StrictUndefined
+from jinja2 import Environment, FileSystemLoader, StrictUndefined, TemplateError, meta
 
 _VERSION = re.compile(r"version:\s*([\w.-]+)")
 
@@ -42,6 +42,20 @@ class RepositorioPrompts:
         if not encontrada:
             raise ValueError(f"La plantilla {nombre} no declara su versión.")
         return encontrada.group(1)
+
+    def error(self, nombre: str, variables: set[str]) -> str | None:
+        """Qué le impide funcionar a la plantilla si recibe esas variables, o None. Mira el
+        código y no el resultado, para revisar también las ramas que un ejemplo no recorre."""
+        try:
+            self._entorno.get_template(f"{nombre}.jinja")
+            self.version(nombre)
+            fuente = (self.carpeta / f"{nombre}.jinja").read_text(encoding="utf-8")
+            usadas = meta.find_undeclared_variables(self._entorno.parse(fuente))
+        except (TemplateError, ValueError, OSError) as e:
+            return f"{nombre}: {type(e).__name__}: {e}"
+        if sobran := sorted(usadas - variables):
+            return f"{nombre}: usa variables que no recibe ({', '.join(sobran)})"
+        return None
 
     def render(self, nombre: str, **variables: Any) -> PromptVersionado:
         texto = self._entorno.get_template(f"{nombre}.jinja").render(**variables).strip()

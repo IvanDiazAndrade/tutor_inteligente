@@ -7,9 +7,10 @@ name: CI
 on:
   push:
     branches: [main]
-    paths: ["backend/**", "app/**", ".github/workflows/ci.yml"]
+    # prompts/ también: las pruebas del backend los validan.
+    paths: ["backend/**", "app/**", "prompts/**", "render.yaml", ".github/workflows/ci.yml"]
   pull_request:
-    paths: ["backend/**", "app/**", ".github/workflows/ci.yml"]
+    paths: ["backend/**", "app/**", "prompts/**", "render.yaml", ".github/workflows/ci.yml"]
 
 jobs:
   backend:

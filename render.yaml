@@ -16,6 +16,9 @@ services:
     plan: free # en el mes de validación: starter (~US$7), que no se duerme
     region: oregon
     rootDir: backend
+    # Rutas desde la raíz del repositorio. Sin esto, un cambio solo en prompts/ no se publica.
+    buildFilter:
+      paths: ["backend/**", "prompts/**"]
     buildCommand: pip install -r requirements.txt
     # Migraciones, catálogo y plantillas en cada arranque: son idempotentes. La aprobación de
     # plantillas la hace el equipo (python -m tutor.dominio.banco aprobar ... --revisor ...).

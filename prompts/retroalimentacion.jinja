@@ -1,8 +1,14 @@
-{#- version: retro-v2 · origen: modelo_pedagogico.md §4.2 y estrategia_llm.md §3 (borrador, 30-sep-2026;
+{#- version: retro-v4 · origen: modelo_pedagogico.md §4.2 y estrategia_llm.md §3 (borrador, 30-sep-2026;
     se calibra en la tarea 58). Uso: generarRetroalimentacion, temperatura 0,4, máximo 2 frases.
     Solo recibe contenido matemático: nunca el alias ni identificadores (estrategia_llm.md §4).
     v2 (2-nov-2026): señala solo dónde revisar, sin describir los pasos siguientes ni hacer
-    cálculos por el estudiante; límite de 2 frases repetido aquí (en v1 llegó a 5). -#}
+    cálculos por el estudiante; límite de 2 frases repetido aquí (en v1 llegó a 5).
+    v3 (12-dic-2026, prueba con 10 errores reales): largo por frase y una sola idea (2 de 10
+    pasaban de 2 frases y uno se cortó); el ejemplo cotidiano va solo si calza, porque
+    inventaba comparaciones confusas; se le habla de tú (decía "es probable que haya
+    olvidado").
+    v4 (mismo día): recibe también el consejo del banco. Solo con la causa, una vez la tomó
+    como instrucción y aconsejó restar "la mayor menos la menor". -#}
 Un estudiante de {{ curso }}° básico respondió mal este ejercicio.
 
 EJERCICIO: {{ enunciado }}
@@ -14,18 +20,27 @@ RESPUESTA DEL ESTUDIANTE: {{ respuesta_estudiante }}
 Pistas que ya vio en este ejercicio: {{ pistas_vistas }}. Intentos fallidos: {{ fallos }}.
 Cómo le está yendo en esta unidad: {{ banda }}{% if racha %} ({{ racha }} correctas seguidas antes de este error){% endif %}.
 
-{% if causa %}Causa probable del error: {{ causa }}.
-Explica esa causa con tus palabras, de forma simple, y señala solo dónde debe revisar.
+{% if causa %}Lo que el estudiante hizo MAL (es el error, no una instrucción): {{ causa }}.
+CONSEJO CORRECTO, ya revisado: "{{ consejo }}"
+Dile ese consejo con tus palabras, sin cambiar lo que significa ni agregar otra regla, y señala
+solo dónde debe revisar. No presentes el error como si fuera lo que hay que hacer.
 {% else %}No sabes qué error cometió: no inventes una causa. Señala solo el paso donde conviene
 revisar (el primero donde su respuesta deja de calzar) y anímalo a intentar de nuevo.
 {% endif %}
-Termina con una pregunta corta que lo haga pensar ese paso. No describas los pasos siguientes,
-no hagas cálculos por el estudiante y no escribas operaciones con su resultado.
-{%- if banda == "Empezando" %}
-Usa un ejemplo cotidiano breve para que se entienda mejor.
-{%- elif banda == "Dominado" %}
+No describas los pasos siguientes, no hagas cálculos por el estudiante y no escribas
+operaciones con su resultado.
+
+FORMATO: exactamente 2 frases, de máximo 20 palabras cada una.
+1. Qué debe revisar: una sola idea, con palabras que use un niño de {{ curso }}° básico.
+2. Una pregunta corta sobre ese mismo paso, que pueda responder mirando el ejercicio. La
+   pregunta no trae el resultado de ningún cálculo ("¿te da 48?" está prohibido).
+{% if banda == "Empezando" -%}
+Si el paso se entiende mejor con una situación cotidiana, la primera frase puede ser esa
+situación completa. Si no, no la pongas: nunca agregues al final un "como repartir" o
+"como al comprar" suelto.
+{% elif banda == "Dominado" -%}
 Ve directo al punto.
-{%- endif %}
-Máximo 2 frases en total, contando la pregunta final.
+{% endif -%}
+Háblale de tú ("revisa", "fíjate"), nunca de usted. No digas por cuánto se equivocó.
 Si quieres llamarlo por su nombre, escribe exactamente {nombre}; no inventes un nombre.
 Responde solo con el mensaje para el estudiante, sin decir el resultado final.

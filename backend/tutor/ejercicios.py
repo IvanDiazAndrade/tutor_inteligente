@@ -291,6 +291,7 @@ def responder(
 
     # Motor adaptativo: índice, racha y nivel de la unidad (modelo_estudiante.md §2-3).
     dominio = _dominio(sesion, estudiante, ejercicio.unidad_id)
+    racha_previa = dominio.racha_correctas
     dominada_antes = dominio.intentos_en_unidad > 0 and banda(dominio.indice) == "Dominado"
     estado, cambio = registrar_intento(
         EstadoMotor(
@@ -351,10 +352,12 @@ def responder(
     if not correcta and _habilitado(adaptador):
         alias = estudiante.alias
         ctx = ContextoError(
-            **_contexto(sesion, estudiante, ejercicio),
+            # La racha va como estaba: el error ya la dejó en 0, y el prompt habla de la previa.
+            **(_contexto(sesion, estudiante, ejercicio) | {"racha": racha_previa}),
             # Solo llega aquí una respuesta que el corrector leyó como número o fracción.
             respuesta_estudiante=respuesta.strip(),
             causa=resultado.error_comun["causa"] if resultado.error_comun else None,
+            consejo=resultado.error_comun["retroalimentacion"] if resultado.error_comun else None,
             pistas_vistas=servido.pistas_usadas,
             fallos=servido.fallos,
         )
@@ -362,7 +365,10 @@ def responder(
             sesion,
             servido,
             "generarRetroalimentacion",
-            lambda t: mensajes.revela(t, ejercicio.respuesta_final, ejercicio.enunciado),
+            lambda t: (
+                mensajes.revela(t, ejercicio.respuesta_final, ejercicio.enunciado)
+                or mensajes.calcula_la_respuesta(t, ejercicio.respuesta_final)
+            ),
         )
         texto = adaptador.retroalimentacion(sesion, ctx, servido.sesion_id, aceptable)
         if texto is not None:

@@ -8,6 +8,7 @@ Todo texto dirigido al estudiante pasa por el filtro de no revelación antes de 
 
 import random
 import re
+from fractions import Fraction
 from typing import Any
 
 from tutor.dominio import palabras
@@ -66,6 +67,23 @@ _COMPARACION = re.compile(
     r"\d[\d.,/ ]*\s*(?:es|son|va|queda)?\s*"
     r"(?:menor|mayor|mas grande|mas chic[oa]|igual)\s+(?:que|a)\s*\d"
 )
+# Ejercicios que piden escribir de otra forma la fracción que dan.
+_PIDE_OTRA_FORMA = re.compile(r"\s*(?:amplifica|simplifica|escribe)\b")
+# "7 decenas", "2 unidades de mil", "5 décimos": una cifra y su lugar en el número.
+_LUGARES = {
+    "unidad de mil": 3, "unidades de mil": 3, "decena de mil": 4, "decenas de mil": 4,
+    "centena de mil": 5, "centenas de mil": 5, "unidad": 0, "unidades": 0, "decena": 1,
+    "decenas": 1, "centena": 2, "centenas": 2, "decimo": -1, "decimos": -1, "decima": -1,
+    "decimas": -1, "centesimo": -2, "centesimos": -2, "centesima": -2, "centesimas": -2,
+    "milesimo": -3, "milesimos": -3, "milesima": -3, "milesimas": -3,
+}  # fmt: skip
+_CIFRA_Y_LUGAR = re.compile(rf"(?<![\d.,/])(\d+)\s+({'|'.join(_LUGARES)})\b")
+
+
+def _por_lugares(texto: str) -> list[tuple[int, int]]:
+    """Las cifras nombradas por su lugar: "7 decenas y 8 unidades" → [(7, 1), (8, 0)]."""
+    encontradas = _CIFRA_Y_LUGAR.findall(palabras.sin_tildes(texto))
+    return [(int(cifra), _LUGARES[lugar]) for cifra, lugar in encontradas]
 
 
 def revela(texto: str, respuesta: str, enunciado: str = "") -> bool:
@@ -74,6 +92,7 @@ def revela(texto: str, respuesta: str, enunciado: str = "") -> bool:
 
     - Número: cualquier número de igual valor, en cifras ("1.200", "2,50") o en palabras
       ("mil doscientos", "dos coma cinco", "dos enteros y cinco décimas").
+      También descompuesto por lugares ("3 decenas y 9 unidades").
     - Fracción: las fracciones, decimales y mixtos de igual valor (6/8, 0,75, "tres cuartos",
       "75 centésimos" revelan 3/4), pero no los enteros sueltos, que suelen ser operandos.
     - Comparar (<, =, >): el símbolo o la comparación dicha entre dos números ("2,5 es mayor
@@ -83,7 +102,8 @@ def revela(texto: str, respuesta: str, enunciado: str = "") -> bool:
     Excepción: si el enunciado ya da el valor de la respuesta en otra forma ("Escribe 59/100
     como decimal", "Escribe con cifras: tres mil"), el ejercicio es de escritura y solo revela
     la forma pedida, también sin simplificar ("5/10" por 1/2); nombrar el dato del enunciado
-    ("son 59 centésimos") no adelanta nada.
+    ("son 59 centésimos") no adelanta nada. Lo mismo con la fracción que se pide amplificar,
+    simplificar o escribir como mixto o impropia: repetirla tal cual no revela.
     """
     if menciona(texto, respuesta):
         return True
@@ -97,21 +117,44 @@ def revela(texto: str, respuesta: str, enunciado: str = "") -> bool:
     except FormatoInvalido:
         return False
     de_escritura = bool(enunciado) and _dado_en_otra_forma(enunciado, esperado, respuesta)
+    dato = _fraccion_por_reescribir(enunciado)
     for cantidad in _CANTIDADES.findall(texto):
         if es_fraccion and re.fullmatch(r"\d+", cantidad):
             continue  # en respuestas fraccionarias, un entero suelto suele ser un operando
         if de_escritura and _forma(cantidad) != _forma(respuesta):
             continue  # es el dato del enunciado, no la forma pedida
+        if dato is not None and _sin_espacios(cantidad) == dato:
+            continue
         try:
             valor = fraccion(cantidad) if "/" in cantidad else numero(cantidad, respuesta)
         except FormatoInvalido:
             continue
         if valor == esperado:
             return True
-    return not de_escritura and any(
+    if de_escritura:
+        return False
+    if (lugares := _por_lugares(texto)) and esperado == sum(
+        cifra * Fraction(10) ** lugar for cifra, lugar in lugares
+    ):
+        return True
+    return any(
         c.valor == esperado and not (es_fraccion and c.entero_suelto)
         for c in palabras.cantidades(texto)
     )
+
+
+def _sin_espacios(cantidad: str) -> str:
+    """ "5  1 / 2" → "5 1/2": la misma escritura, sin los espacios de más."""
+    return " ".join(re.sub(r"\s*/\s*", "/", cantidad).split())
+
+
+def _fraccion_por_reescribir(enunciado: str) -> str | None:
+    """La fracción de "Simplifica 6/30" o "Escribe 5 1/2 como fracción impropia". None en los
+    demás ejercicios: ahí, si un dato vale lo mismo que la respuesta, decirlo sí la revela."""
+    if not _PIDE_OTRA_FORMA.match(enunciado.lower()):
+        return None
+    fracciones = [c for c in _CANTIDADES.findall(enunciado) if "/" in c]
+    return _sin_espacios(fracciones[0]) if len(fracciones) == 1 else None
 
 
 def _forma(escrito: str) -> str:
@@ -159,8 +202,33 @@ def _valores(texto: str) -> set:
 
 def numeros_nuevos(texto: str, permitido: str) -> bool:
     """¿El texto trae números que no están en `permitido`? Una pista reformulada o una
-    narración que inventa números puede adelantar pasos o cambiar la solución verificada."""
-    return not _valores(texto) <= _valores(permitido)
+    narración que inventa números puede adelantar pasos o cambiar la solución verificada.
+
+    No son nuevas las partes de un número que ya está: el 6 y el 30 de 6/30, o las 7 decenas y
+    8 unidades de 78. Las cifras por lugar tienen que salir todas de un mismo número: con 28 y
+    10, "1 decena y 8 unidades" arma un 18 que nadie escribió. Con varias fracciones, en cambio,
+    sus partes sí se rechazan: "suma 2 y 1" en 2/4 + 1/4 ya es el último paso."""
+    lugares = _por_lugares(texto)
+    if lugares and any(_contiene(valor, lugares) for valor in _valores(permitido)):
+        texto = _CIFRA_Y_LUGAR.sub(" ", palabras.sin_tildes(texto))
+    fracciones = [c for c in _CANTIDADES.findall(permitido) if "/" in c]
+    partes = re.findall(r"\d+", fracciones[0]) if len(fracciones) == 1 else []
+    return not _valores(texto) <= _valores(permitido) | {Fraction(int(p)) for p in partes}
+
+
+def calcula_la_respuesta(texto: str, respuesta: str) -> bool:
+    """¿El texto trae la respuesta decimal a la que solo le falta la coma (4898 por 48,98)? La
+    pista 3 puede dejarlo ahí, pero un mensaje de error no. Con menos de tres cifras no se
+    revisa: "5" y 0,5 coinciden por casualidad."""
+    cifras = respuesta.replace(",", "").lstrip("0")
+    if "," not in respuesta or not cifras.isdigit() or len(cifras) < 3:
+        return False
+    return Fraction(int(cifras)) in _valores(texto)
+
+
+def _contiene(valor: Fraction, lugares: list[tuple[int, int]]) -> bool:
+    """¿El número tiene cada cifra en su lugar? 78 tiene un 7 en las decenas."""
+    return all(valor / Fraction(10) ** lugar // 1 % 10 == cifra for cifra, lugar in lugares)
 
 
 def sin_revelar(texto: str, respuesta: str, enunciado: str = "") -> str:
