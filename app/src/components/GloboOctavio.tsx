@@ -8,6 +8,7 @@ type Props = {
   grande?: boolean;
   hablando?: boolean; // Octavio lo está diciendo en voz alta
   botonesVoz?: ReactNode;
+  aviso?: string; // nota aparte del mensaje, que no se lee en voz alta
   children?: ReactNode;
 };
 
@@ -96,6 +97,7 @@ export function GloboOctavio({
   grande = false,
   hablando = false,
   botonesVoz,
+  aviso,
   children,
 }: Props) {
   const { frase, bloque } = separarOperacion(mensaje);
@@ -114,6 +116,13 @@ export function GloboOctavio({
           {frase}
         </Text>
         {bloque && <OperacionEnColumnas bloque={bloque} grande={grande} />}
+        {aviso && (
+          <Text
+            className={`font-nunito-bold text-apagado-oscuro ${grande ? 'text-base' : 'text-xs'}`}
+          >
+            😴 {aviso}
+          </Text>
+        )}
         {(botonesVoz || children) && (
           <View className="flex-row flex-wrap items-center justify-between gap-2">
             {botonesVoz}

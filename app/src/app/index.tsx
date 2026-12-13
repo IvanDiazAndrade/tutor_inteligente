@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { api, ErrorApi } from '@/api/cliente';
+import { api, ErrorApi, mensajeDeError } from '@/api/cliente';
 import { Encabezado } from '@/components/Encabezado';
 import { Octavio } from '@/components/Octavio';
 import { TarjetaPerfil } from '@/components/TarjetaPerfil';
@@ -61,7 +61,7 @@ export default function Acceso() {
         // El servidor dice cuánto falta. Queda a la vista hasta que se vuelva a tocar el teclado.
         setEspera(e.message);
         mostrarError(e.message);
-      } else mostrarError(e instanceof ErrorApi ? e.message : 'Algo salió mal. Intenta otra vez.');
+      } else mostrarError(mensajeDeError('ingreso del estudiante', e));
     } finally {
       setVerificando(false);
     }

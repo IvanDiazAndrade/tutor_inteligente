@@ -5,12 +5,12 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, HTTPException, status
-from pydantic import BaseModel
 
 from tutor import ejercicios
 from tutor.esquemas import (
     EjercicioParaEstudiante,
     ExplicacionGuiada,
+    Mensaje,
     PistaTutor,
     RespuestaEstudiante,
     RespuestaTutor,
@@ -36,10 +36,6 @@ def _http(error: Exception) -> HTTPException:
 
 
 ERRORES = (ejercicios.NoEncontrado, ejercicios.SinEjercicios, ejercicios.NoPermitido)
-
-
-class Mensaje(BaseModel):
-    mensaje: str
 
 
 @router.post(
@@ -88,7 +84,7 @@ def pedir_pista(
 @router.post("/servidos/{servido_id}/no-entiendo", response_model=Mensaje)
 def no_entiendo(servido_id: uuid.UUID, estudiante: EstudianteActual, sesion: SesionBD, llm: LLM):
     try:
-        return Mensaje(mensaje=ejercicios.no_entiendo(sesion, estudiante, servido_id, llm))
+        return ejercicios.no_entiendo(sesion, estudiante, servido_id, llm)
     except ERRORES as error:
         raise _http(error) from error
 

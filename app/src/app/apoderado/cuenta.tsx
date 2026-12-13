@@ -5,7 +5,7 @@ import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { api, ErrorApi } from '@/api/cliente';
+import { api, ErrorApi, mensajeDeError } from '@/api/cliente';
 import { CampoTexto } from '@/components/CampoTexto';
 import { Protegida } from '@/sesion/Protegida';
 import { useSesion } from '@/sesion/SesionContext';
@@ -14,7 +14,7 @@ import { useSesion } from '@/sesion/SesionContext';
 // contraseña aunque haya sesión, porque el teléfono puede estar en manos del niño, y además una
 // confirmación.
 function BorrarCuenta() {
-  const { sesion, olvidarDispositivo } = useSesion();
+  const { sesion, cerrar, olvidarDispositivo } = useSesion();
   const consultas = useQueryClient();
   const [contrasena, setContrasena] = useState('');
   const [aviso, setAviso] = useState('');
@@ -24,11 +24,12 @@ function BorrarCuenta() {
     setEnviando(true);
     try {
       await api.borrarCuenta(sesion!.token, contrasena);
+      router.replace('/'); // antes de olvidar: sin sesión, esta pantalla lleva al ingreso
       await olvidarDispositivo();
       consultas.clear();
-      router.replace('/');
     } catch (e) {
-      setAviso(e instanceof ErrorApi ? e.message : 'Algo salió mal. Intenta otra vez.');
+      if (e instanceof ErrorApi && e.estado === 401) return cerrar(); // Protegida lleva al ingreso
+      setAviso(mensajeDeError('borrar la cuenta', e));
       setEnviando(false);
     }
   };

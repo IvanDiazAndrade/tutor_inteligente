@@ -13,6 +13,7 @@ se reemplaza el texto, sin leer la base: el perfil pudo borrarse mientras tanto.
 
 import logging
 import uuid
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -27,6 +28,7 @@ from tutor.dominio.corrector import corregir
 from tutor.esquemas import (
     EjercicioParaEstudiante,
     ExplicacionGuiada,
+    Mensaje,
     PistaTutor,
     RespuestaTutor,
 )
@@ -76,22 +78,38 @@ def _contexto(sesion: Session, estudiante: Estudiante, ejercicio: Ejercicio) -> 
     )
 
 
-def _filtro(sesion: Session, servido: EjercicioServido, operacion: str, rechaza):
+class _Filtro:
     """Filtro para el adaptador: lo rechazado se registra (evento_filtro) y no se muestra. El
     tono se revisa siempre, sea cual sea la operación."""
-    servido_id = servido.id
 
-    def aceptable(texto: str) -> bool:
-        if rechaza(texto) or mensajes.fuera_de_tono(texto):
-            sesion.add(
+    def __init__(
+        self,
+        sesion: Session,
+        servido: EjercicioServido,
+        operacion: str,
+        rechaza: Callable[[str], bool],
+    ):
+        self._sesion, self._servido_id, self._operacion = sesion, servido.id, operacion
+        self._rechaza = rechaza
+        self.rechazo = False
+
+    def __call__(self, texto: str) -> bool:
+        if self._rechaza(texto) or mensajes.fuera_de_tono(texto):
+            self.rechazo = True
+            self._sesion.add(
                 EventoFiltro(
-                    ejercicio_servido_id=servido_id, operacion=operacion, texto_bloqueado=texto
+                    ejercicio_servido_id=self._servido_id,
+                    operacion=self._operacion,
+                    texto_bloqueado=texto,
                 )
             )
             return False
         return True
 
-    return aceptable
+    def degradado(self, texto: object | None) -> bool:
+        """Sin texto porque el LLM falló. Si respondió y se descartó, el tutor no está en modo
+        local: avisarlo confundiría al niño."""
+        return texto is None and not self.rechazo
 
 
 def _habilitado(adaptador: AdaptadorLLM | None) -> bool:
@@ -119,6 +137,11 @@ def puede_usar_llm(sesion: Session, estudiante: Estudiante, adaptador: Adaptador
         )
     )
     return usadas < ajustes.llm_cuota_diaria_estudiante
+
+
+def _modo_local(sesion: Session, estudiante: Estudiante, adaptador: AdaptadorLLM | None) -> bool:
+    """Para lo que se responde sin llamar al LLM: ¿estaría disponible para este niño?"""
+    return not (puede_usar_llm(sesion, estudiante, adaptador) and adaptador.disponible(sesion))
 
 
 # Servir (F1) -----------------------------------------------------------------------------
@@ -233,7 +256,9 @@ def _para_estudiante(servido: EjercicioServido, ejercicio: Ejercicio, unidad: Un
         representacion=ejercicio.representacion,
         formato_respuesta=ejercicio.formato_respuesta,
         valores=ejercicio.regla_validacion.get("valores"),
-        entrada_mixta=ejercicio.regla_validacion.get("numeroMixto", False),
+        # Un problema verbal puede dar un entero o un mixto: se deja escribir cualquiera.
+        entrada_mixta=ejercicio.regla_validacion.get("numeroMixto", False)
+        or (ejercicio.fuente == "llm" and ejercicio.formato_respuesta == "fraccion"),
         pistas_restantes=get_settings().max_pistas - servido.pistas_usadas,
     )
 
@@ -320,7 +345,7 @@ def responder(
             pistas_restantes=restantes,
             ofrece_resolver_juntos=servido.fallos >= ajustes.fallos_para_resolver_juntos,
             cambio_nivel=None,
-            degradado=not _habilitado(adaptador),
+            degradado=_modo_local(sesion, estudiante, adaptador),
         )
 
     ahora = datetime.now(UTC)
@@ -396,7 +421,8 @@ def responder(
         ),
         cambio_nivel=cambio,
         insignia=insignia,
-        degradado=not correcta or not _habilitado(adaptador),
+        # Tras un error, local hasta que responda el LLM (más abajo).
+        degradado=not correcta or _modo_local(sesion, estudiante, adaptador),
     )
     idempotencia.guardar(sesion, servido_id, "respuestas", clave, salida)
 
@@ -412,7 +438,7 @@ def responder(
             pistas_vistas=servido.pistas_usadas,
             fallos=servido.fallos,
         )
-        aceptable = _filtro(
+        aceptable = _Filtro(
             sesion,
             servido,
             "generarRetroalimentacion",
@@ -422,9 +448,10 @@ def responder(
             ),
         )
         texto = adaptador.retroalimentacion(sesion, ctx, servido.sesion_id, aceptable)
+        salida.degradado = aceptable.degradado(texto)
         if texto is not None:
             salida.mensaje = mensajes.personalizar(texto, alias)
-            salida.degradado = False
+        if not salida.degradado:
             idempotencia.reemplazar(sesion, servido_id, "respuestas", clave, salida)
     sesion.commit()
     return salida
@@ -441,13 +468,13 @@ def _pista_llm(
     adaptador: AdaptadorLLM | None,
     numero: int,
     simplificar: bool,
-) -> str | None:
-    """Reformula la pista `numero` del banco. Sin números nuevos (no adelanta pasos) y sin
-    revelar la respuesta; si no pasa, None y se usa la pista del banco. Si la pista trae una
-    operación en columnas, el LLM solo reformula la frase y el bloque se agrega tal cual, para
-    que no se desalinee."""
+) -> tuple[str | None, bool]:
+    """(texto, degradado). Reformula la pista `numero` del banco. Sin números nuevos (no adelanta
+    pasos) y sin revelar la respuesta; si no pasa, None y se usa la pista del banco. Si la pista
+    trae una operación en columnas, el LLM solo reformula la frase y el bloque se agrega tal cual,
+    para que no se desalinee."""
     if not puede_usar_llm(sesion, estudiante, adaptador):
-        return None
+        return None, True
     vistas = [separar_bloque(p)[0] for p in ejercicio.pistas[:numero]]
     bloque = separar_bloque(ejercicio.pistas[numero - 1])[1]
     ctx = ContextoPista(
@@ -458,7 +485,7 @@ def _pista_llm(
         simplificar=simplificar,
     )
     permitido = " ".join([ejercicio.enunciado, *vistas])
-    aceptable = _filtro(
+    aceptable = _Filtro(
         sesion,
         servido,
         "generarPista",
@@ -468,10 +495,10 @@ def _pista_llm(
         ),
     )
     texto = adaptador.pista(sesion, ctx, servido.sesion_id, aceptable)
-    if texto is None or bloque is None:
-        return texto
-    # En una sola línea: el primer salto de línea separa la frase del bloque.
-    return con_bloque(" ".join(texto.split()), bloque)
+    if texto is not None and bloque is not None:
+        # En una sola línea: el primer salto de línea separa la frase del bloque.
+        texto = con_bloque(" ".join(texto.split()), bloque)
+    return texto, aceptable.degradado(texto)
 
 
 def pedir_pista(
@@ -503,11 +530,15 @@ def pedir_pista(
         numero=numero,
         mensaje=con_texto(local),
         pistas_restantes=ajustes.max_pistas - numero,
+        degradado=True,
     )
     idempotencia.guardar(sesion, servido_id, "pistas", clave, salida)
-    texto = _pista_llm(sesion, estudiante, servido, ejercicio, adaptador, numero, False)
+    texto, salida.degradado = _pista_llm(
+        sesion, estudiante, servido, ejercicio, adaptador, numero, False
+    )
     if texto is not None:
         salida.mensaje = con_texto(texto)
+    if not salida.degradado:
         idempotencia.reemplazar(sesion, servido_id, "pistas", clave, salida)
     sesion.commit()
     return salida
@@ -518,7 +549,7 @@ def no_entiendo(
     estudiante: Estudiante,
     servido_id: uuid.UUID,
     adaptador: AdaptadorLLM | None = None,
-) -> str:
+) -> Mensaje:
     """Re-explicación: no descuenta (pedir aclaración no es pedir ayuda extra). Explica más
     simple la última pista vista (o la estrategia, si aún no pidió pistas), sin avanzar."""
     servido = _bloquear_servido(sesion, estudiante, servido_id)
@@ -530,8 +561,11 @@ def no_entiendo(
         ejercicio.pistas, ejercicio.respuesta_final, ejercicio.enunciado
     )
     # No cambia nada propio; los registros de la llamada los confirma el adaptador.
-    texto = _pista_llm(sesion, estudiante, servido, ejercicio, adaptador, numero, True)
-    return mensajes.personalizar(local if texto is None else texto, alias)
+    texto, degradado = _pista_llm(sesion, estudiante, servido, ejercicio, adaptador, numero, True)
+    return Mensaje(
+        mensaje=mensajes.personalizar(local if texto is None else texto, alias),
+        degradado=degradado,
+    )
 
 
 # Resolvamos juntos (RF-P7) -----------------------------------------------------------------
@@ -579,13 +613,14 @@ def resolver_juntos(
     salida = ExplicacionGuiada(
         pasos=[mensajes.personalizar(paso, alias) for paso in ejercicio.solucion_referencia],
         analogo=para_estudiante,
+        degradado=True,
     )
     idempotencia.guardar(sesion, servido_id, "resolver-juntos", clave, salida)
 
     if puede_usar_llm(sesion, estudiante, adaptador):
         # La narración puede mostrar la respuesta, pero no inventar ni cambiar números.
         permitido = " ".join([ejercicio.enunciado, *ejercicio.solucion_referencia])
-        aceptable = _filtro(
+        aceptable = _Filtro(
             sesion,
             servido,
             "narrarExplicacionGuiada",
@@ -593,8 +628,10 @@ def resolver_juntos(
         )
         ctx = ContextoEjercicio(**_contexto(sesion, estudiante, ejercicio))
         pasos = adaptador.explicacion_guiada(sesion, ctx, servido.sesion_id, aceptable)
+        salida.degradado = aceptable.degradado(pasos)
         if pasos is not None:
             salida.pasos = [mensajes.personalizar(paso, alias) for paso in pasos]
+        if not salida.degradado:
             idempotencia.reemplazar(sesion, servido_id, "resolver-juntos", clave, salida)
     sesion.commit()
     return salida

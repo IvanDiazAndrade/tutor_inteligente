@@ -280,7 +280,10 @@ function PanelEstudiante({
       <Pressable
         accessibilityRole="button"
         accessibilityHint="Vuelve a la pantalla de perfiles. Para entrar otra vez al panel se pide tu contraseña."
-        onPress={() => cerrar().then(() => router.replace('/'))}
+        onPress={() => {
+          router.replace('/'); // antes de cerrar: sin sesión, esta pantalla lleva al ingreso
+          cerrar();
+        }}
         className="py-2"
       >
         <Text

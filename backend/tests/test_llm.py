@@ -143,7 +143,7 @@ def test_si_el_llm_revela_la_respuesta_se_filtra_y_se_usa_el_mensaje_local(
     respuesta = _responder(cliente, cabecera, servido["servidoId"], incorrecta).json()
 
     assert respuesta["mensaje"].startswith("Todavía no es.")
-    assert respuesta["degradado"] is True
+    assert respuesta["degradado"] is False  # el LLM funciona: solo se descartó este texto
     [llamada] = _llamadas(sesion)
     assert llamada.resultado == "filtrado"
     evento = sesion.query(EventoFiltro).one()
@@ -159,7 +159,7 @@ def test_el_mensaje_de_error_no_calcula_la_respuesta_sin_la_coma(
     sesion.commit()
     con_llm("¿Al multiplicar 2449 × 2, te da 4898?")
     respuesta = _responder(cliente, cabecera, servido_id, "3,7").json()
-    assert "4898" not in respuesta["mensaje"] and respuesta["degradado"] is True
+    assert "4898" not in respuesta["mensaje"]
 
 
 def test_pista_reformulada_y_pista_con_numeros_nuevos(cliente, cabecera, sesion, con_llm):
@@ -698,3 +698,84 @@ def test_todas_las_plantillas_se_renderizan():
         prompts.render("pista", **asdict(ContextoPista(**base, pista="p", simplificar=simplificar)))
     prompts.render("explicacion-guiada", **base)
     prompts.render("tutor-sistema")
+
+
+# Aviso de modo local (RNF-R3) ----------------------------------------------------------------
+
+
+def _ruta(servido_id: str, accion: str) -> str:
+    return f"/estudiante/servidos/{servido_id}/{accion}"
+
+
+def _correcta(cliente, cabecera, sesion) -> dict:
+    servido_id = _servir(cliente, cabecera)["servidoId"]
+    bien = _ejercicio(sesion, servido_id).respuesta_final
+    return _responder(cliente, cabecera, servido_id, bien).json()
+
+
+def test_una_respuesta_correcta_informa_si_el_llm_esta_disponible(
+    cliente, cabecera, sesion, con_llm
+):
+    """La ruta correcta no llama al LLM, así que hay que preguntarle al adaptador."""
+    assert _correcta(cliente, cabecera, sesion)["degradado"] is True  # sin clave
+
+    proveedor = con_llm(funcion=_falla, llm_reintentos=0, llm_fallos_para_corte=1)
+    assert _correcta(cliente, cabecera, sesion)["degradado"] is False
+    servido_id = _servir(cliente, cabecera)["servidoId"]
+    _responder(cliente, cabecera, servido_id, _incorrecta(sesion, servido_id))  # abre el circuito
+    assert len(proveedor.solicitudes) == 1
+    assert _correcta(cliente, cabecera, sesion)["degradado"] is True
+
+
+def test_sin_presupuesto_una_respuesta_correcta_avisa(cliente, cabecera, sesion, con_llm):
+    con_llm(llm_tope_usd=Decimal("0"))
+    assert _correcta(cliente, cabecera, sesion)["degradado"] is True
+
+
+def _falla(_):
+    raise ErrorPermanente("caído")
+
+
+@pytest.mark.parametrize(
+    ("llm", "degradado"),
+    [
+        (None, True),
+        (_falla, True),
+        (lambda _: "Piensa en repartir en partes iguales.", False),
+        # Funciona, pero el filtro rechazó este texto: el tutor no está descansando.
+        (lambda _: "Prueba con 98765 grupos.", False),
+    ],
+)
+@pytest.mark.parametrize("accion", ["pistas", "no-entiendo"])
+def test_las_ayudas_avisan_si_el_tutor_esta_en_modo_local(
+    cliente, cabecera, con_llm, accion, llm, degradado
+):
+    if llm:
+        con_llm(funcion=llm)
+    servido_id = _servir(cliente, cabecera)["servidoId"]
+    ayuda = cliente.post(_ruta(servido_id, accion), headers=cabecera).json()
+    assert ayuda["degradado"] is degradado
+
+
+@pytest.mark.parametrize("disponible", [True, False])
+def test_resolver_juntos_avisa_si_el_tutor_esta_en_modo_local(
+    cliente, cabecera, sesion, con_llm, disponible
+):
+    servido_id = _servir(cliente, cabecera)["servidoId"]
+    incorrecta = _incorrecta(sesion, servido_id)
+    for _ in range(3):
+        _responder(cliente, cabecera, servido_id, incorrecta)
+    if disponible:
+        con_llm(PasosNarrados(pasos=list(_ejercicio(sesion, servido_id).solucion_referencia)))
+    guiada = cliente.post(_ruta(servido_id, "resolver-juntos"), headers=cabecera).json()
+    assert guiada["degradado"] is not disponible
+
+
+def test_un_reintento_repite_tambien_el_aviso(cliente, cabecera, con_llm):
+    con_llm("Piensa en repartir en partes iguales.")
+    servido_id = _servir(cliente, cabecera)["servidoId"]
+    con_clave = {**cabecera, "Idempotency-Key": "clave-1234"}
+    primera, segunda = (
+        cliente.post(_ruta(servido_id, "pistas"), headers=con_clave).json() for _ in range(2)
+    )
+    assert primera == segunda and primera["degradado"] is False

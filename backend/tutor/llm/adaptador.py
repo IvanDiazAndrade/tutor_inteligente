@@ -200,6 +200,14 @@ class AdaptadorLLM:
     def habilitado(self) -> bool:
         return self.proveedor is not None
 
+    def disponible(self, bd: Session) -> bool:
+        """¿Respondería ahora? Con clave, circuito cerrado y presupuesto del mes. No llama."""
+        return (
+            self.habilitado
+            and self.circuito.permite()
+            and self.gasto_del_mes(bd) < self.ajustes.llm_tope_usd
+        )
+
     # Operaciones del tutor (estrategia_llm.md §3) ---------------------------------------
     # `aceptable` es el filtro del orquestador (no revelación, números nuevos): si rechaza el
     # texto, la llamada queda como "filtrado" y la operación devuelve None (mensaje local).

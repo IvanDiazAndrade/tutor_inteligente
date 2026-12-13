@@ -475,6 +475,11 @@ export interface components {
       /** Pasos */
       pasos: string[];
       analogo: components['schemas']['EjercicioParaEstudiante'] | null;
+      /**
+       * Degradado
+       * @default false
+       */
+      degradado: boolean;
     };
     /** HTTPValidationError */
     HTTPValidationError: {
@@ -557,10 +562,18 @@ export interface components {
       /** Necesitaapoyo */
       necesitaApoyo: boolean;
     };
-    /** Mensaje */
+    /**
+     * Mensaje
+     * @description Respuesta a "No entiendo".
+     */
     Mensaje: {
       /** Mensaje */
       mensaje: string;
+      /**
+       * Degradado
+       * @default false
+       */
+      degradado: boolean;
     };
     /** PanelApoderado */
     PanelApoderado: {
@@ -609,6 +622,11 @@ export interface components {
       mensaje: string;
       /** Pistasrestantes */
       pistasRestantes: number;
+      /**
+       * Degradado
+       * @default false
+       */
+      degradado: boolean;
     };
     /**
      * ProgresoEstudiante

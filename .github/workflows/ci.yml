@@ -1,6 +1,6 @@
 # Integración continua (stack_tecnologico.md §2: GitHub Actions filtrado por carpeta).
 # Backend: estilo (ruff) y pruebas (pytest) contra un PostgreSQL 16 real.
-# App: tipos (TypeScript), ESLint y formato (Prettier).
+# App: tipos (TypeScript), ESLint, formato (Prettier) y pruebas (Jest).
 # Las pruebas nunca llaman al LLM: la CI no gasta tokens (diagrama_despliegue.md §4).
 name: CI
 
@@ -61,3 +61,5 @@ jobs:
         run: npx expo lint
       - name: Formato
         run: npx prettier --check "src/**/*.{ts,tsx}"
+      - name: Pruebas
+        run: npx jest --ci

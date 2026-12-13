@@ -139,7 +139,7 @@ Si el Adaptador declara indisponible a OpenAI, cada intervención tiene fallback
 | Retroalimentación de error | plantilla: "Todavía no es. Revisa [primer paso de la solución de referencia]" + retroalimentación del patrón de `erroresComunes` si hubo match (texto ya escrito en el ejercicio) |
 | Pistas | los textos de las 3 pistas se **pre-generan junto al ejercicio** y se persisten en el banco → las pistas funcionan igual sin LLM |
 | Explicación guiada | pasos de `solucionReferencia` renderizados tal cual |
-| Aviso | mensaje local: "Octavio está descansando un momento; igual podemos seguir practicando" (RNF-R3) |
+| Aviso | mensaje local: "Octavio está descansando: hoy te ayuda con sus pistas de siempre", bajo el mensaje del tutor. Aparece cuando el LLM no está disponible, no cuando el filtro descarta un texto (RNF-R3) |
 
 Consecuencia de diseño para el banco: **las pistas se generan y verifican junto con el ejercicio** (se agregan al esquema de `modelo_dominio.md` §2 como `pistas[3]`, pasan las capas del pipeline y el filtro de no revelación en frío). En operación normal el LLM puede reformularlas al vuelo con la banda del estudiante; en degradación se sirven tal cual.
 

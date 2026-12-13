@@ -38,7 +38,8 @@ tenga la clave de OpenAI (estrategia_llm.md).
   clave, o si una plantilla de `prompts/` tiene un error, el registro del servidor lo avisa al
   arrancar.
 - En la app, responder mal un ejercicio: el mensaje cambia respecto del local y la
-  respuesta de la API trae `degradado: false`.
+  respuesta de la API trae `degradado: false`. Si el LLM no está disponible, trae `true` y la app
+  avisa que Octavio está descansando.
 - En la base de datos:
 
   ```sql

@@ -14,8 +14,12 @@ import { useEffect } from 'react';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 
 import { ProveedorSesion } from '@/sesion/SesionContext';
+import { ProveedorVoz } from '@/voz/VozContext';
 
 SplashScreen.preventAutoHideAsync();
+
+// expo-router la muestra si una pantalla falla al dibujarse.
+export { PantallaDeError as ErrorBoundary } from '@/components/PantallaDeError';
 
 const queryClient = new QueryClient();
 
@@ -43,9 +47,11 @@ export default function RootLayout() {
     <KeyboardProvider>
       <QueryClientProvider client={queryClient}>
         <ProveedorSesion>
-          <Stack
-            screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#F5F1FF' } }}
-          />
+          <ProveedorVoz>
+            <Stack
+              screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#F5F1FF' } }}
+            />
+          </ProveedorVoz>
         </ProveedorSesion>
       </QueryClientProvider>
     </KeyboardProvider>

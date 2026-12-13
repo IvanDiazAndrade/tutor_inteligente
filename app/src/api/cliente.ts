@@ -3,6 +3,7 @@
 // Los tipos vienen de esquema.ts, generado desde el OpenAPI del backend (npm run api:tipos).
 import { claveDe, soltarClave } from '@/api/claves';
 import type { components } from '@/api/esquema';
+import { registrarError } from '@/errores';
 
 export type Esquemas = components['schemas'];
 export type PerfilEstudiante = Esquemas['PerfilEstudiante'];
@@ -11,7 +12,15 @@ export type LeccionEstudiante = Esquemas['LeccionEstudiante'];
 export type Token = Esquemas['Token'];
 export type PanelApoderado = Esquemas['PanelApoderado'];
 
-export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'http://10.0.2.2:8000';
+// Solo en desarrollo se supone el emulador: un APK compilado sin la URL no podría conectarse nunca, y
+// así se nota al abrirlo y no cuando lo tiene un evaluador.
+export function resolverUrl(url: string | undefined, dev: boolean): string {
+  if (url) return url;
+  if (dev) return 'http://10.0.2.2:8000';
+  throw new Error('Falta EXPO_PUBLIC_API_URL: hay que definirla al compilar la app (eas.json).');
+}
+
+export const API_URL = resolverUrl(process.env.EXPO_PUBLIC_API_URL, __DEV__);
 
 // Siempre mayor que lo que puede tardar el servidor (hasta unos 7 s si el LLM está lento): si la
 // app se rinde antes, el niño ve un error aunque su respuesta sí se haya registrado. El margen
@@ -26,6 +35,13 @@ export class ErrorApi extends Error {
   ) {
     super(mensaje);
   }
+}
+
+// El texto que ve el usuario. Un error que no es de la API es un defecto de la app: se registra.
+export function mensajeDeError(contexto: string, e: unknown): string {
+  if (e instanceof ErrorApi) return e.message;
+  registrarError(contexto, e);
+  return 'Algo salió mal. Intenta otra vez.';
 }
 
 // `firma` identifica una acción que no debe contarse dos veces al reintentar (ver claves.ts).
@@ -57,7 +73,12 @@ async function enviar<T>(
 ): Promise<T> {
   const controlador = new AbortController();
   const temporizador = setTimeout(() => controlador.abort(), TIEMPO_MAXIMO_MS);
+  const sinConexion = (causa: unknown) => {
+    registrarError(`${metodo} ${ruta}`, causa);
+    return new ErrorApi(0, 'No pudimos conectar con el servidor. Revisa tu conexión.');
+  };
   let respuesta: Response;
+  let texto: string;
   try {
     respuesta = await fetch(`${API_URL}${ruta}`, {
       method: metodo,
@@ -69,24 +90,30 @@ async function enviar<T>(
       },
       body: op.cuerpo !== undefined ? JSON.stringify(op.cuerpo) : undefined,
     });
-  } catch {
-    throw new ErrorApi(0, 'No pudimos conectar con el servidor. Revisa tu conexión.');
+    texto = await respuesta.text(); // dentro del plazo: el cuerpo también puede quedarse a medias
+  } catch (e) {
+    throw sinConexion(e);
   } finally {
     clearTimeout(temporizador);
   }
 
+  if (respuesta.status === 204) return undefined as T; // sin cuerpo (p. ej., al borrar)
+  let datos: unknown;
+  try {
+    datos = JSON.parse(texto);
+  } catch (e) {
+    // Un 200 que no es JSON no viene de la API: es la página de un wifi que pide iniciar sesión.
+    if (respuesta.ok) throw sinConexion(e);
+  }
   if (!respuesta.ok) {
+    const detalle = (datos as { detail?: unknown } | null | undefined)?.detail;
+    // FastAPI entrega un texto en los errores propios y una lista en los de validación.
     let mensaje = 'Algo salió mal. Intenta otra vez.';
-    try {
-      const { detail } = await respuesta.json();
-      // FastAPI entrega un texto en los errores propios y una lista en los de validación.
-      if (typeof detail === 'string') mensaje = detail;
-      else if (Array.isArray(detail)) mensaje = 'Revisa los datos ingresados.';
-    } catch {}
+    if (typeof detalle === 'string') mensaje = detalle;
+    else if (Array.isArray(detalle)) mensaje = 'Revisa los datos ingresados.';
     throw new ErrorApi(respuesta.status, mensaje);
   }
-  if (respuesta.status === 204) return undefined as T; // sin cuerpo (p. ej., al borrar)
-  return (await respuesta.json()) as T;
+  return datos as T;
 }
 
 export type Salud = { estado: string; version: string; base_datos: string };
@@ -142,7 +169,7 @@ export const api = {
       firma: `pistas:${servidoId}`,
     }),
   noEntiendo: (token: string, servidoId: string) =>
-    pedir<{ mensaje: string }>('POST', `/estudiante/servidos/${servidoId}/no-entiendo`, {
+    pedir<Esquemas['Mensaje']>('POST', `/estudiante/servidos/${servidoId}/no-entiendo`, {
       token,
     }),
   resolverJuntos: (token: string, servidoId: string) =>

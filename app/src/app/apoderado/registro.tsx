@@ -4,11 +4,12 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { api, ErrorApi } from '@/api/cliente';
+import { mensajeDeError } from '@/api/cliente';
 import { BotonPrimario } from '@/components/BotonPrimario';
 import { CampoTexto } from '@/components/CampoTexto';
 import { Encabezado } from '@/components/Encabezado';
 import { entrarComoApoderado } from '@/sesion/entrarComoApoderado';
+import { registrarEIngresar } from '@/sesion/reintentos';
 import { useSesion } from '@/sesion/SesionContext';
 
 const LARGO_MINIMO = 8;
@@ -39,11 +40,10 @@ export default function RegistroApoderado() {
     setAviso('');
     setEnviando(true);
     try {
-      await api.registrarApoderado(correo.trim(), contrasena);
-      const { token } = await api.ingresarApoderado(correo.trim(), contrasena);
+      const token = await registrarEIngresar(correo.trim(), contrasena);
       await entrarComoApoderado(token, correo.trim(), sesion);
     } catch (e) {
-      setAviso(e instanceof ErrorApi ? e.message : 'Algo salió mal. Intenta otra vez.');
+      setAviso(mensajeDeError('crear la cuenta', e));
     } finally {
       setEnviando(false);
     }

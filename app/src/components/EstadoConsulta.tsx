@@ -3,15 +3,17 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Octavio } from '@/components/Octavio';
 
-// Carga o error, con Octavio y un botón para reintentar.
+// Carga o error, con Octavio y un botón para reintentar (o para otra cosa, con `textoBoton`).
 export function EstadoConsulta({
   texto,
   esTablet,
   onReintentar,
+  textoBoton = 'Reintentar',
 }: {
   texto: string;
   esTablet: boolean;
   onReintentar?: () => void;
+  textoBoton?: string;
 }) {
   return (
     <SafeAreaView className="flex-1 items-center justify-center gap-4 bg-panel p-6">
@@ -26,7 +28,7 @@ export function EstadoConsulta({
           onPress={onReintentar}
           className="rounded-full bg-primario px-6 py-3 active:bg-primario-oscuro"
         >
-          <Text className="font-nunito-black text-white">Reintentar</Text>
+          <Text className="font-nunito-black text-white">{textoBoton}</Text>
         </Pressable>
       )}
     </SafeAreaView>

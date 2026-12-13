@@ -30,7 +30,7 @@ Todas las rutas van sobre HTTPS con el JWT en la cabecera `Authorization` (salvo
 | `POST /estudiante/servidos/{id}/resolver-juntos` | estudiante | RF-P7 | pasos narrados + id del ejercicio análogo |
 | `GET /estudiante/progreso` | estudiante | CU-6 | puntos totales y de la semana, mejor semana anterior, ejercicios resueltos, estrellas e insignias |
 
-`RespuestaTutor` = `{ resultado: correcta | incorrecta | formato_invalido, mensaje, puntos, pistasRestantes, ofreceResolverJuntos, cambioNivel, degradado }`. Nunca contiene la respuesta final ni la solución de referencia.
+`RespuestaTutor` = `{ resultado: correcta | incorrecta | formato_invalido, mensaje, puntos, pistasRestantes, ofreceResolverJuntos, cambioNivel, degradado }`. Nunca contiene la respuesta final ni la solución de referencia. `degradado` es `true` cuando el LLM no está disponible (sin clave, caído, sin presupuesto o sin cuota del día) y la app lo avisa; también viene en las pistas, en "No entiendo" y en "Resolvamos juntos". Si el filtro descarta un texto, es `false`.
 
 ## 2. Acceso del estudiante (CU-1)
 

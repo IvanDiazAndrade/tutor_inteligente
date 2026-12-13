@@ -398,3 +398,43 @@ def test_tras_media_hora_sin_practicar_empieza_otra_sesion(cliente, cabecera, se
     primera, segunda = sesion.query(Sesion).order_by(Sesion.inicio).all()
     assert primera.fin == ultima_respuesta  # no incluye la media hora sin hacer nada
     assert segunda.fin is None
+
+
+@pytest.mark.parametrize(("enviado", "guardado"), [(90_000, 86_400), (-5, 0), (45, 45)])
+def test_un_tiempo_imposible_se_acota_en_vez_de_rechazar_la_respuesta(
+    cliente, cabecera, sesion, enviado, guardado
+):
+    """Un ejercicio abierto desde ayer, o un teléfono con la hora cambiada."""
+    servido_id = _servir(cliente, cabecera)["servidoId"]
+    respuesta = cliente.post(
+        f"/estudiante/servidos/{servido_id}/respuestas",
+        json={"respuesta": _incorrecta(sesion, servido_id), "tiempoSegundos": enviado},
+        headers=cabecera,
+    )
+    assert respuesta.status_code == 200
+    assert sesion.query(Intento).one().tiempo_segundos == guardado
+
+
+@pytest.mark.parametrize("enviado", ["x", None, 1.5])
+def test_un_tiempo_que_no_es_un_numero_entero_se_rechaza(cliente, cabecera, enviado):
+    servido_id = _servir(cliente, cabecera)["servidoId"]
+    respuesta = cliente.post(
+        f"/estudiante/servidos/{servido_id}/respuestas",
+        json={"respuesta": "1", "tiempoSegundos": enviado},
+        headers=cabecera,
+    )
+    assert respuesta.status_code == 422
+
+
+@pytest.mark.parametrize(
+    ("fuente", "formato", "mixta"),
+    [("llm", "fraccion", True), ("llm", "numerico", False), ("parametrica", "fraccion", False)],
+)
+def test_un_problema_de_fracciones_deja_escribir_un_entero_o_un_mixto(
+    cliente, cabecera, sesion, fuente, formato, mixta
+):
+    """ "1/2 + 1/2" puede responderse con 1, y "3/4 + 3/4" con 1 1/2."""
+    sesion.execute(
+        update(Ejercicio).values(fuente=fuente, formato_respuesta=formato, respuesta_final="1")
+    )
+    assert _servir(cliente, cabecera)["entradaMixta"] is mixta
