@@ -15,11 +15,12 @@ import json
 import random
 import re
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from tutor.config import get_settings
 from tutor.dominio.verificacion import respuesta_canonica, valor, verificar
 from tutor.llm.adaptador import AdaptadorLLM, EjercicioLLM
 from tutor.modelos import Ejercicio, Unidad
@@ -89,6 +90,7 @@ class Resultado:
     descartados: int = 0
     motivos: list[str] = field(default_factory=list)
     pospuesto: bool = False
+    en_descanso: list[str] = field(default_factory=list)  # celdas que hoy ya fallaron mucho
 
 
 def verbales_en_celda(sesion: Session, unidad_id: str, nivel: int) -> int:
@@ -99,6 +101,21 @@ def verbales_en_celda(sesion: Session, unidad_id: str, nivel: int) -> int:
             Ejercicio.nivel == nivel,
             Ejercicio.fuente == "llm",
             Ejercicio.estado.in_(("verificado", "activo")),
+        )
+    )
+
+
+def descartes_recientes(sesion: Session, unidad_id: str, nivel: int) -> int:
+    """Problemas que el pipeline descartó en las últimas 24 h. Los que descarta una persona no
+    cuentan: esos llegaron a pasar la verificación."""
+    return sesion.scalar(
+        select(func.count()).where(
+            Ejercicio.unidad_id == unidad_id,
+            Ejercicio.nivel == nivel,
+            Ejercicio.fuente == "llm",
+            Ejercicio.estado == "descartado",
+            Ejercicio.revisado_por.is_(None),
+            Ejercicio.creado_en > datetime.now(UTC) - timedelta(hours=24),
         )
     )
 
@@ -270,8 +287,16 @@ def reponer_verbales(
             continue
         for nivel in NIVELES:
             faltan = OBJETIVO.get(unidad_id, 1) - verbales_en_celda(sesion, unidad_id, nivel)
-            for _ in range(max(faltan, 0) * INTENTOS_POR_EJERCICIO):
-                if faltan <= 0:
+            if faltan <= 0:
+                continue
+            quedan = get_settings().llm_descartes_por_celda - descartes_recientes(
+                sesion, unidad_id, nivel
+            )
+            if quedan <= 0:
+                resultado.en_descanso.append(f"{unidad_id} N{nivel}")
+                continue
+            for _ in range(faltan * INTENTOS_POR_EJERCICIO):
+                if faltan <= 0 or quedan <= 0:
                     break
                 fila = generar_uno(sesion, adaptador, unidad, nivel, azar, lote)
                 if fila is None:
@@ -283,6 +308,7 @@ def reponer_verbales(
                     faltan -= 1
                 else:
                     resultado.descartados += 1
+                    quedan -= 1
                     resultado.motivos.append(f"{unidad_id} N{nivel}: {fila.motivo_descarte}")
                 sesion.commit()
     return resultado

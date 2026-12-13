@@ -107,6 +107,29 @@ export interface paths {
     patch: operations['editar_estudiante_apoderado_estudiantes__estudiante_id__patch'];
     trace?: never;
   };
+  '/apoderado/cuenta': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /**
+     * Borrar Cuenta
+     * @description Borra la cuenta, sus estudiantes y todo su historial, sin vuelta atrás (Ley 21.719).
+     *
+     *     Pide la contraseña aunque haya sesión: el teléfono puede estar en manos del niño. Responde
+     *     403 y no 401, que para la app significa "la sesión venció".
+     */
+    delete: operations['borrar_cuenta_apoderado_cuenta_delete'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/apoderado/estudiantes/{estudiante_id}/dashboard': {
     parameters: {
       query?: never;
@@ -361,6 +384,11 @@ export interface components {
       id: string;
       /** Email */
       email: string;
+    };
+    /** BorrarCuenta */
+    BorrarCuenta: {
+      /** Contrasena */
+      contrasena: string;
     };
     /**
      * EjercicioParaEstudiante
@@ -892,6 +920,37 @@ export interface operations {
         content: {
           'application/json': components['schemas']['PerfilEstudiante'];
         };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  borrar_cuenta_apoderado_cuenta_delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['BorrarCuenta'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
       /** @description Validation Error */
       422: {

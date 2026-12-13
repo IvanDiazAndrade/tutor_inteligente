@@ -182,6 +182,19 @@ function FormularioPerfil({
                 </Text>
               </Pressable>
             )}
+            {!puedeVolver && (
+              // Sin estudiantes no se llega al panel: la cuenta se puede borrar desde aquí.
+              <Pressable
+                accessibilityRole="button"
+                accessibilityHint="Abre una pantalla que pide tu contraseña."
+                onPress={() => router.push('/apoderado/cuenta')}
+                className="items-center py-2"
+              >
+                <Text className="font-nunito-bold text-xs text-red-700 underline">
+                  Borrar mi cuenta
+                </Text>
+              </Pressable>
+            )}
             {existente && (
               <Pressable
                 accessibilityRole="button"

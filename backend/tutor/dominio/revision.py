@@ -153,6 +153,11 @@ def _ejecutar(sesion: Session, args: argparse.Namespace) -> None:
         print(f"Descartados por el pipeline: {resultado.descartados}.")
         for motivo in resultado.motivos:
             print(f"  · {motivo}")
+        if resultado.en_descanso:
+            print(
+                "En descanso hasta mañana, por acumular descartes: "
+                f"{', '.join(resultado.en_descanso)}."
+            )
         if resultado.pospuesto:
             print("El LLM dejó de responder: el resto del lote queda para la próxima vez.")
     elif args.orden in ("exportar", "aplicar"):

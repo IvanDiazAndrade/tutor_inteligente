@@ -8,6 +8,7 @@ import pytest
 from sqlalchemy import delete, func, select
 
 from tests.conftest import UNIDAD, crear_estudiante_con_banco
+from tutor import limites
 from tutor.llm.adaptador import AdaptadorLLM, PasosNarrados, get_adaptador
 from tutor.llm.proveedores import ProveedorSimulado
 from tutor.main import app
@@ -260,3 +261,67 @@ def test_el_pin_nuevo_borra_un_bloqueo_que_llega_a_la_vez(perfil, monkeypatch):
     )
     assert respuesta.json()["alias"] == "Vale M" and respuesta.json()["curso"] == 6
     assert _entrar(cliente, estudiante_id, "9876").status_code == 200
+
+
+# Altas y ejercicios servidos ----------------------------------------------------------------
+
+
+def test_registrar_el_mismo_correo_a_la_vez_crea_una_sola_cuenta(api_real, monkeypatch):
+    monkeypatch.setattr(limites.REGISTRO_POR_IP, "maximo", 100)
+    cliente, fabrica = api_real
+    cuenta = {"email": "a@ejemplo.cl", "contrasena": "clave-segura-1"}
+    respuestas = _a_la_vez(lambda: cliente.post("/auth/apoderado/registro", json=cuenta), 8)
+
+    assert sorted(r.status_code for r in respuestas) == [201] + [409] * 7
+    with fabrica() as bd:
+        assert bd.scalar(select(func.count()).select_from(Apoderado)) == 1
+
+
+def test_crear_estudiantes_a_la_vez_respeta_el_maximo(api_real):
+    cliente, fabrica = api_real
+    with fabrica() as bd:
+        apoderado = Apoderado(email="a@ejemplo.cl", password_hash="x")
+        bd.add(apoderado)
+        bd.commit()
+        cabecera = {"Authorization": f"Bearer {crear_token(apoderado.id, 'apoderado')}"}
+    nuevo = {"alias": "Vale", "curso": 5, "pin": "1234"}
+    respuestas = _a_la_vez(
+        lambda: cliente.post("/apoderado/estudiantes", json=nuevo, headers=cabecera), 8
+    )
+
+    assert sorted(r.status_code for r in respuestas) == [201] * 3 + [409] * 5
+    with fabrica() as bd:
+        assert bd.scalar(select(func.count()).select_from(Estudiante)) == 3
+
+
+def test_servir_a_la_vez_en_una_unidad_nueva(api_real):
+    cliente, fabrica = api_real
+    with fabrica() as bd:
+        estudiante_id = crear_estudiante_con_banco(bd).id
+    cabecera = {"Authorization": f"Bearer {crear_token(estudiante_id, 'estudiante')}"}
+    ruta = f"/estudiante/unidades/{UNIDAD}/ejercicio"
+    respuestas = _a_la_vez(lambda: cliente.post(ruta, headers=cabecera), 6)
+
+    assert [r.status_code for r in respuestas] == [201] * 6
+    with fabrica() as bd:
+        assert bd.scalar(select(func.count()).select_from(DominioOA)) == 1
+        assert bd.scalar(select(func.count()).select_from(Sesion)) == 1
+        estados = bd.scalars(select(EjercicioServido.estado)).all()
+        assert sorted(estados) == ["abandonado"] * 5 + ["en_curso"]
+
+
+def test_responder_y_pedir_otro_ejercicio_a_la_vez_no_se_traban(practica):
+    """Las dos operaciones reservan filas: en orden contrario, la base abortaría una (500)."""
+    ruta = f"/estudiante/unidades/{UNIDAD}/ejercicio"
+
+    def otro():
+        return practica.cliente.post(ruta, headers=practica.cabecera)
+
+    turnos = iter([otro, lambda: practica.responder(practica.correcta)] * 18)
+    for _ in range(6):
+        estados = {r.status_code for r in _a_la_vez(lambda: next(turnos)(), 6)}
+        assert estados <= {200, 201, 409}
+        practica.servido_id = otro().json()["servidoId"]
+        with practica.fabrica() as bd:
+            servido = bd.get(EjercicioServido, practica.servido_id)
+            practica.correcta = bd.get(Ejercicio, servido.ejercicio_id).respuesta_final

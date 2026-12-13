@@ -64,6 +64,14 @@ def preparar_base() -> None:
         pytest.skip("PostgreSQL no está disponible (docker compose up -d)")
 
 
+@pytest.fixture(autouse=True)
+def _limites_en_cero():
+    """Los límites de intentos viven en memoria: sin esto, una prueba bloquearía a la siguiente."""
+    from tutor import limites
+
+    limites.reiniciar()
+
+
 @pytest.fixture(scope="session")
 def motor():
     preparar_base()

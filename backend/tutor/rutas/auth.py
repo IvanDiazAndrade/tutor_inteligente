@@ -3,10 +3,10 @@
 import math
 from datetime import UTC, datetime, timedelta
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Request, status
 from psycopg.errors import LockNotAvailable
 from sqlalchemy import select
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import IntegrityError, OperationalError
 
 from tutor.config import get_settings
 from tutor.esquemas import (
@@ -16,11 +16,13 @@ from tutor.esquemas import (
     RegistroApoderado,
     Token,
 )
+from tutor.limites import limitar_ingreso, limitar_registro
 from tutor.modelos import Apoderado, Estudiante
 from tutor.seguridad import SesionBD, crear_token, hashear, verificar
 
 router = APIRouter(prefix="/auth", tags=["autenticación"])
 
+CORREO_OCUPADO = "Ese correo ya tiene una cuenta."
 PIN_INCORRECTO = "Ese PIN no es. Prueba otra vez."
 PERFIL_OCUPADO = "Espera un momento e intenta otra vez."
 
@@ -46,22 +48,28 @@ def aviso_de_bloqueo(falta: timedelta) -> str:
 @router.post(
     "/apoderado/registro", status_code=status.HTTP_201_CREATED, response_model=ApoderadoCreado
 )
-def registrar_apoderado(datos: RegistroApoderado, sesion: SesionBD) -> Apoderado:
+def registrar_apoderado(datos: RegistroApoderado, sesion: SesionBD, peticion: Request) -> Apoderado:
+    limitar_registro(peticion)
     if sesion.scalar(select(Apoderado).where(Apoderado.email == datos.email)):
-        raise HTTPException(status.HTTP_409_CONFLICT, "Ese correo ya tiene una cuenta.")
+        raise HTTPException(status.HTTP_409_CONFLICT, CORREO_OCUPADO)
     apoderado = Apoderado(email=datos.email, password_hash=hashear(datos.contrasena))
     sesion.add(apoderado)
-    sesion.commit()
+    try:
+        sesion.commit()
+    except IntegrityError as error:  # otro registro con el mismo correo llegó a la vez
+        raise HTTPException(status.HTTP_409_CONFLICT, CORREO_OCUPADO) from error
     return apoderado
 
 
 @router.post("/apoderado/login", response_model=Token)
-def ingresar_apoderado(datos: IngresoApoderado, sesion: SesionBD) -> Token:
+def ingresar_apoderado(datos: IngresoApoderado, sesion: SesionBD, peticion: Request) -> Token:
+    limitar_ingreso(peticion, datos.email)
     apoderado = sesion.scalar(select(Apoderado).where(Apoderado.email == datos.email))
     valido = verificar(datos.contrasena, apoderado.password_hash if apoderado else _HASH_RELLENO)
     if apoderado is None or not valido:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Correo o contraseña incorrectos.")
-    return Token(token=crear_token(apoderado.id, "apoderado"), rol="apoderado")
+    token = crear_token(apoderado.id, "apoderado", apoderado.token_version)
+    return Token(token=token, rol="apoderado")
 
 
 @router.post("/estudiante/login", response_model=Token)
@@ -94,7 +102,8 @@ def ingresar_estudiante(datos: IngresoEstudiante, sesion: SesionBD) -> Token:
         estudiante.pin_bloqueos = 0
         estudiante.bloqueado_hasta = None
         sesion.commit()
-        return Token(token=crear_token(estudiante.id, "estudiante"), rol="estudiante")
+        token = crear_token(estudiante.id, "estudiante", estudiante.token_version)
+        return Token(token=token, rol="estudiante")
 
     estudiante.pin_fallos += 1
     if estudiante.pin_fallos >= ajustes.pin_max_fallos:

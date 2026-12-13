@@ -11,12 +11,13 @@ Todas las rutas van sobre HTTPS con el JWT en la cabecera `Authorization` (salvo
 
 | Método y ruta | Rol | Flujo | Respuesta (resumen) |
 |---|---|---|---|
-| `POST /auth/apoderado/registro` | — | CU-9 | apoderado creado |
-| `POST /auth/apoderado/login` | — | CU-1 | JWT de apoderado |
+| `POST /auth/apoderado/registro` | — | CU-9 | apoderado creado. 429 desde el sexto registro por hora y conexión |
+| `POST /auth/apoderado/login` | — | CU-1 | JWT de apoderado. 429 tras 10 intentos en 15 min por correo, o 30 por conexión |
 | `POST /auth/estudiante/login` | — | CU-1 (§2) | JWT de estudiante |
 | `GET /apoderado/estudiantes` | apoderado | CU-9 | perfiles de la cuenta (hasta 3), en orden de creación |
 | `POST /apoderado/estudiantes` · `PATCH /apoderado/estudiantes/{id}` | apoderado | CU-9 | perfil (alias, curso); fija o cambia su PIN. Crear un cuarto responde 409 |
 | `DELETE /apoderado/estudiantes/{id}` | apoderado | CU-9 | borra el perfil y todo su historial (RF-A6); responde 204 |
+| `DELETE /apoderado/cuenta` `{contrasena}` | apoderado | CU-9 | borra la cuenta, sus estudiantes y todo el historial; responde 204, o 403 si la contraseña no coincide |
 | `GET /apoderado/estudiantes/{id}/dashboard` | apoderado | F4 | resumen semanal, medidores, unidades difíciles, sugerencias del estudiante elegido |
 | `GET /estudiante/perfil` | estudiante | CU-6 | alias, curso y puntos |
 | `GET /estudiante/unidades` | estudiante | CU-2 | unidades visibles con estrellas + unidad sugerida + `conEjercicios` (si ya hay ejercicios activos para practicarla) |

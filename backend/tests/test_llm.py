@@ -7,6 +7,7 @@ circuit breaker, tope mensual y degradación a mensajes locales.
 
 import random
 import shutil
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
@@ -26,6 +27,7 @@ from tutor.llm.adaptador import (
     ContextoError,
     ContextoPista,
     PasosNarrados,
+    VeredictoTriaje,
     get_adaptador,
 )
 from tutor.llm.proveedores import (
@@ -386,6 +388,70 @@ def test_al_llegar_al_tope_mensual_no_llama(sesion):
     assert adaptador.retroalimentacion(sesion, CTX) is None
     assert proveedor.solicitudes == []
     assert _llamadas(sesion)[-1].resultado == "tope"
+
+
+def _gasto(sesion, usd: str, operacion="generarPista", **campos) -> None:
+    sesion.add(
+        LlamadaLLM(
+            operacion=operacion,
+            modelo="m",
+            version_prompt="v",
+            resultado="ok",
+            costo_usd=Decimal(usd),
+            **campos,
+        )
+    )
+    sesion.flush()
+
+
+def test_el_tope_cuenta_solo_el_mes_en_curso(sesion):
+    inicio = datetime.now(UTC).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    _gasto(sesion, "50", creado_en=inicio - timedelta(seconds=1))
+    _gasto(sesion, "0.25", creado_en=inicio)
+    adaptador = _adaptador(ProveedorSimulado(["Bien."]))
+    assert adaptador.gasto_del_mes(sesion) == Decimal("0.25")
+    assert adaptador.retroalimentacion(sesion, CTX) == "Bien."
+
+
+@pytest.mark.parametrize(("gasto", "avisa"), [("3.99", False), ("4.00", True)])
+def test_avisa_al_llegar_al_80_por_ciento_del_tope(sesion, caplog, gasto, avisa):
+    _gasto(sesion, gasto)
+    assert _adaptador(ProveedorSimulado(["Bien."])).retroalimentacion(sesion, CTX) == "Bien."
+    assert ("del tope mensual" in caplog.text) is avisa
+
+
+def test_la_generacion_tiene_su_propio_tope_y_no_deja_a_los_ninos_sin_llm(sesion):
+    for operacion in ("generarEjercicio", "triajeEjercicio", "resolverEjercicio"):
+        _gasto(sesion, "0.67", operacion)  # US$2,01 entre las tres
+    proveedor = ProveedorSimulado(["Bien."])
+    adaptador = _adaptador(proveedor)
+
+    assert adaptador.resolver(sesion, 4, "E", "numerico") is None
+    assert adaptador.triaje(sesion, 4, "{}") is None
+    assert proveedor.solicitudes == []
+    assert adaptador.retroalimentacion(sesion, CTX) == "Bien."
+    assert [ll.resultado for ll in _llamadas(sesion)][-3:] == ["tope", "tope", "ok"]
+
+
+def test_lo_gastado_con_los_ninos_no_frena_la_generacion(sesion):
+    _gasto(sesion, "3")
+    proveedor = ProveedorSimulado([VeredictoTriaje(veredicto="ok", razones=[])])
+    assert _adaptador(proveedor).triaje(sesion, 4, "{}") is not None
+
+
+def test_un_exito_reinicia_la_cuenta_del_circuito(sesion):
+    falla = ErrorPermanente("x")
+    proveedor = ProveedorSimulado([falla, "Bien.", falla, "Bien."])
+    adaptador = _adaptador(proveedor, llm_fallos_para_corte=2)
+    textos = [adaptador.retroalimentacion(sesion, CTX) for _ in range(4)]
+    assert textos == [None, "Bien.", None, "Bien."]
+
+
+def test_lo_filtrado_tambien_cuesta(sesion):
+    adaptador = _adaptador(ProveedorSimulado(["La respuesta es 6."]))
+    assert adaptador.retroalimentacion(sesion, CTX, aceptable=lambda _: False) is None
+    [llamada] = _llamadas(sesion)
+    assert llamada.resultado == "filtrado" and llamada.costo_usd > 0
 
 
 def test_costo_segun_precios_configurados(sesion):

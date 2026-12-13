@@ -132,6 +132,29 @@ def test_cinco_pin_incorrectos_bloquean_el_perfil(cliente):
     assert _login_estudiante(cliente, estudiante_id, "1234").status_code == 423
 
 
+def test_el_bloqueo_vence_y_el_pin_correcto_vuelve_a_entrar(cliente, sesion):
+    estudiante_id = _crear_estudiante(cliente, _apoderado_con_token(cliente))
+    _bloquear(cliente, sesion, estudiante_id)
+    assert _login_estudiante(cliente, estudiante_id, "1234").status_code == 200
+
+
+def test_acertar_el_pin_reinicia_la_cuenta_de_fallos(cliente):
+    estudiante_id = _crear_estudiante(cliente, _apoderado_con_token(cliente))
+    pines = ["0000"] * 4 + ["1234"] + ["0000"] * 4 + ["1234"]
+    estados = [_login_estudiante(cliente, estudiante_id, pin).status_code for pin in pines]
+    assert estados == [401] * 4 + [200] + [401] * 4 + [200]
+
+
+def test_un_pin_nuevo_desbloquea_al_instante(cliente):
+    token = _apoderado_con_token(cliente)
+    estudiante_id = _crear_estudiante(cliente, token)
+    for _ in range(5):
+        _login_estudiante(cliente, estudiante_id, "0000")
+    ruta = f"/apoderado/estudiantes/{estudiante_id}"
+    cliente.patch(ruta, json={"pin": "1234"}, headers=_cabecera(token))
+    assert _login_estudiante(cliente, estudiante_id, "1234").status_code == 200
+
+
 def _bloquear(cliente, sesion, estudiante_id: str) -> int:
     """Provoca un bloqueo, lo da por cumplido y devuelve cuántos minutos duraba."""
     for _ in range(5):

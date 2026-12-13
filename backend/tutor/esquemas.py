@@ -45,6 +45,10 @@ class IngresoApoderado(Esquema):
     contrasena: str
 
 
+class BorrarCuenta(Esquema):
+    contrasena: str
+
+
 class IngresoEstudiante(Esquema):
     estudiante_id: uuid.UUID
     pin: Pin

@@ -14,6 +14,7 @@ se reemplaza el texto, sin leer la base: el perfil pudo borrarse mientras tanto.
 import logging
 import uuid
 from datetime import UTC, datetime
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
@@ -38,6 +39,7 @@ from tutor.modelos import (
     Estudiante,
     EventoFiltro,
     Intento,
+    LlamadaLLM,
     Sesion,
     Unidad,
 )
@@ -93,6 +95,29 @@ def _filtro(sesion: Session, servido: EjercicioServido, operacion: str, rechaza)
 
 def _habilitado(adaptador: AdaptadorLLM | None) -> bool:
     return adaptador is not None and adaptador.habilitado
+
+
+def puede_usar_llm(sesion: Session, estudiante: Estudiante, adaptador: AdaptadorLLM | None) -> bool:
+    """¿Hay LLM y al estudiante le queda cuota hoy? Sin ella, una sola persona tocando "No
+    entiendo" podría gastar el presupuesto mensual de todos. Cuentan las llamadas que el
+    proveedor respondió: una caída del servicio no le quita cuota al niño."""
+    if not _habilitado(adaptador):
+        return False
+    ajustes = get_settings()
+    hoy = datetime.now(ZoneInfo(ajustes.zona_horaria)).replace(
+        hour=0, minute=0, second=0, microsecond=0
+    )
+    usadas = sesion.scalar(
+        select(func.count())
+        .select_from(LlamadaLLM)
+        .join(Sesion, Sesion.id == LlamadaLLM.sesion_id)
+        .where(
+            Sesion.estudiante_id == estudiante.id,
+            LlamadaLLM.creado_en >= hoy,
+            LlamadaLLM.tokens_entrada > 0,
+        )
+    )
+    return usadas < ajustes.llm_cuota_diaria_estudiante
 
 
 # Servir (F1) -----------------------------------------------------------------------------
@@ -195,6 +220,10 @@ def servir(sesion: Session, estudiante: Estudiante, unidad_id: str) -> Ejercicio
     unidad = sesion.get(Unidad, unidad_id)
     if unidad is None or not unidad.activa or unidad.curso > estudiante.curso:
         raise NoEncontrado("Unidad no encontrada.")
+    # De a uno por estudiante: dos toques a la vez crearían dos veces la sesión y el dominio. Es
+    # un candado aparte y no la fila del estudiante, porque responder reserva primero el
+    # ejercicio y después esa fila: en el orden contrario se trabarían entre sí.
+    sesion.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(str(estudiante.id), 0))))
     practica = _sesion_abierta(sesion, estudiante)
     # "Otro ejercicio" o volver a elegir unidad: lo que quedó en curso pasa a abandonado,
     # sin penalizar el índice (sin respuesta no hay evidencia; modelo_pedagogico.md §2).
@@ -349,7 +378,7 @@ def responder(
     )
     idempotencia.guardar(sesion, servido_id, "respuestas", clave, salida)
 
-    if not correcta and _habilitado(adaptador):
+    if not correcta and puede_usar_llm(sesion, estudiante, adaptador):
         alias = estudiante.alias
         ctx = ContextoError(
             # La racha va como estaba: el error ya la dejó en 0, y el prompt habla de la previa.
@@ -395,7 +424,7 @@ def _pista_llm(
     revelar la respuesta; si no pasa, None y se usa la pista del banco. Si la pista trae una
     operación en columnas, el LLM solo reformula la frase y el bloque se agrega tal cual, para
     que no se desalinee."""
-    if not _habilitado(adaptador):
+    if not puede_usar_llm(sesion, estudiante, adaptador):
         return None
     vistas = [separar_bloque(p)[0] for p in ejercicio.pistas[:numero]]
     bloque = separar_bloque(ejercicio.pistas[numero - 1])[1]
@@ -531,7 +560,7 @@ def resolver_juntos(
     )
     idempotencia.guardar(sesion, servido_id, "resolver-juntos", clave, salida)
 
-    if _habilitado(adaptador):
+    if puede_usar_llm(sesion, estudiante, adaptador):
         # La narración puede mostrar la respuesta, pero no inventar ni cambiar números.
         permitido = " ".join([ejercicio.enunciado, *ejercicio.solucion_referencia])
         aceptable = _filtro(

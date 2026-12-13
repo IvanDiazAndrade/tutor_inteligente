@@ -8,13 +8,17 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from tutor import __version__, planificador
+from tutor.config import get_settings
 from tutor.db import engine
 from tutor.rutas import apoderado, auth, ejercicios, estudiante
+from tutor.seguridad import exigir_secreto_seguro
 
 
 @asynccontextmanager
 async def ciclo_de_vida(_: FastAPI) -> AsyncIterator[None]:
-    """Programa la reposición del banco mientras la API está arriba (REPOSICION_MINUTOS)."""
+    """Exige un secreto propio y programa la reposición del banco mientras la API está arriba
+    (REPOSICION_MINUTOS)."""
+    exigir_secreto_seguro(get_settings())
     programado = planificador.iniciar()
     yield
     if programado:

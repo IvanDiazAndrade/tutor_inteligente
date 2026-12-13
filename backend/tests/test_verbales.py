@@ -7,6 +7,7 @@ entra en rotación sin pasar las capas 1-2 y la revisión humana, y que sin LLM 
 import argparse
 import itertools
 import random
+from datetime import timedelta
 
 import pytest
 
@@ -214,10 +215,8 @@ def test_si_el_llm_deja_de_responder_el_lote_se_pospone(sesion, catalogo):
 
 def test_en_un_oa_de_fracciones_no_sirve_un_problema_de_pesos_enteros(sesion, catalogo):
     resultado = reponer_verbales(sesion, _adaptador(simulador()), random.Random(1), ["5B-OA13"])
-    assert resultado.verificados == 0 and resultado.descartados > 0
-    # problema_dinero(30) cae antes por otra regla: su vuelto ($350) vale lo mismo que el lápiz.
-    otros = [m for m in resultado.motivos if "fracciones y decimales" not in m]
-    assert otros == ["5B-OA13 N2: la respuesta es un número que ya aparece en el enunciado"]
+    assert resultado.verificados == 0 and resultado.descartados == 18  # 6 por nivel
+    assert all("fracciones y decimales" in motivo for motivo in resultado.motivos)
 
 
 def test_el_prompt_de_un_oa_de_fracciones_lo_pide_explicito(sesion, catalogo):
@@ -331,3 +330,35 @@ def test_si_otra_reposicion_tiene_el_candado_se_omite_la_pasada(motor):
             assert planificador.ciclo(AdaptadorLLM(None)) is False
         finally:
             otra.execute(text("SELECT pg_advisory_unlock(:k)"), {"k": planificador.CANDADO})
+
+
+# Celdas que fallan mucho --------------------------------------------------------------------
+
+
+def test_una_celda_con_muchos_descartes_descansa_un_dia(sesion, catalogo):
+    """Sin esto, una celda que el LLM no logra gastaría presupuesto en cada pasada."""
+    malo = simulador(generar=lambda n: problema_dinero(n, paso_mal=True))
+    adaptador = _adaptador(malo)
+    primera = reponer_verbales(sesion, adaptador, random.Random(1), ["4B-OA7"])
+    assert primera.descartados == 3 * 6  # 6 por nivel, aunque queden intentos en la pasada
+
+    antes = len(malo.solicitudes)
+    segunda = reponer_verbales(sesion, adaptador, random.Random(1), ["4B-OA7"])
+    assert len(malo.solicitudes) == antes
+    assert (segunda.verificados, segunda.descartados) == (0, 0)
+    assert segunda.en_descanso == ["4B-OA7 N1", "4B-OA7 N2", "4B-OA7 N3"]
+
+    for e in _llm(sesion, "descartado"):
+        e.creado_en -= timedelta(hours=25)
+    sesion.commit()
+    assert reponer_verbales(sesion, adaptador, random.Random(1), ["4B-OA7"]).descartados == 18
+
+
+def test_lo_que_descarta_el_revisor_no_pone_la_celda_en_descanso(sesion, catalogo):
+    reponer_verbales(sesion, _adaptador(simulador()), random.Random(1), ["4B-OA7"])
+    for e in _llm(sesion, "verificado"):
+        e.estado, e.revisado_por, e.motivo_descarte = "descartado", "Revisor", "poco claro"
+    sesion.commit()
+    otra = simulador(generar=lambda n: problema_dinero(n + 20))
+    resultado = reponer_verbales(sesion, _adaptador(otra), random.Random(1), ["4B-OA7"])
+    assert resultado.verificados == 15 and resultado.en_descanso == []

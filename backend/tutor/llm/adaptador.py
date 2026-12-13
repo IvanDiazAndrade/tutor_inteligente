@@ -40,6 +40,8 @@ from tutor.modelos import LlamadaLLM
 
 log = logging.getLogger("tutor.llm")
 
+# Lo que corre fuera de línea para llenar el banco: tiene su propio tope dentro del mensual.
+OPERACIONES_GENERACION = ("generarEjercicio", "triajeEjercicio", "resolverEjercicio")
 ESPERAS_REINTENTO = (0.5, 2.0)  # segundos (estrategia_llm.md §5)
 # Con razonamiento, los tokens de razonamiento cuentan dentro del tope de salida.
 TOKENS_CON_RAZONAMIENTO = 6000
@@ -330,14 +332,15 @@ class AdaptadorLLM:
             log.exception("El prompt %s no se pudo preparar: se usa el mensaje local.", plantilla)
             return None
 
-    def gasto_del_mes(self, bd: Session) -> Decimal:
+    def gasto_del_mes(self, bd: Session, operaciones: tuple[str, ...] | None = None) -> Decimal:
+        """Lo gastado en el mes en curso; con `operaciones`, solo en ellas."""
         inicio = datetime.now(UTC).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-        total = bd.scalar(
-            select(func.coalesce(func.sum(LlamadaLLM.costo_usd), 0)).where(
-                LlamadaLLM.creado_en >= inicio
-            )
+        consulta = select(func.coalesce(func.sum(LlamadaLLM.costo_usd), 0)).where(
+            LlamadaLLM.creado_en >= inicio
         )
-        return Decimal(total)
+        if operaciones is not None:
+            consulta = consulta.where(LlamadaLLM.operacion.in_(operaciones))
+        return Decimal(bd.scalar(consulta))
 
     def _costo(self, entrada: int, salida: int) -> Decimal:
         a = self.ajustes
@@ -396,6 +399,11 @@ class AdaptadorLLM:
 
         disponible = self.circuito.permite()
         gasto = self.gasto_del_mes(bd) if disponible else Decimal(0)
+        sin_cupo = (
+            disponible
+            and fuera_de_linea
+            and self.gasto_del_mes(bd, OPERACIONES_GENERACION) >= a.llm_tope_generacion_usd
+        )
         bd.commit()  # guarda lo de quien llama y devuelve la conexión al pool
         if not disponible:
             self._registrar(bd, LlamadaLLM(**registro, resultado="degradado"))
@@ -403,6 +411,13 @@ class AdaptadorLLM:
         if gasto >= a.llm_tope_usd:
             self._registrar(bd, LlamadaLLM(**registro, resultado="tope"))
             log.error("Tope mensual de LLM alcanzado (US$%s): modo local.", gasto)
+            return None
+        if sin_cupo:
+            self._registrar(bd, LlamadaLLM(**registro, resultado="tope"))
+            log.warning(
+                "La generación llegó a su tope mensual (US$%s): el resto es para los niños.",
+                a.llm_tope_generacion_usd,
+            )
             return None
         if gasto >= a.llm_tope_usd * a.llm_alerta_fraccion:
             log.warning(

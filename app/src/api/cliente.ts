@@ -113,6 +113,9 @@ export const api = {
   // Borra el perfil y todo su historial (RF-A6); no se puede deshacer.
   borrarEstudiante: (token: string, id: string) =>
     pedir<void>('DELETE', `/apoderado/estudiantes/${id}`, { token }),
+  // Borra la cuenta, sus estudiantes y todo su avance; no se puede deshacer.
+  borrarCuenta: (token: string, contrasena: string) =>
+    pedir<void>('DELETE', '/apoderado/cuenta', { token, cuerpo: { contrasena } }),
   panelApoderado: (token: string, id: string) =>
     pedir<PanelApoderado>('GET', `/apoderado/estudiantes/${id}/dashboard`, { token }),
 

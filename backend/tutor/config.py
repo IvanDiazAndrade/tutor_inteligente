@@ -22,8 +22,9 @@ class Settings(BaseSettings):
                 return "postgresql+psycopg://" + url.removeprefix(prefijo)
         return url
 
-    # En Render se define JWT_SECRET con un valor aleatorio largo; este es solo para desarrollo.
-    jwt_secret: SecretStr = SecretStr("solo-para-desarrollo-no-usar-en-produccion-0123456789")
+    # Sin valor por defecto: con uno público, cualquiera podría falsificar tokens. Lo exige la API
+    # al arrancar (seguridad.exigir_secreto_seguro); los comandos del revisor no lo necesitan.
+    jwt_secret: SecretStr = SecretStr("")
     # Vigencia de los tokens (RNF-S1: sesiones con expiración).
     jwt_minutos_apoderado: int = 24 * 60
     jwt_minutos_estudiante: int = 8 * 60
@@ -31,6 +32,15 @@ class Settings(BaseSettings):
     pin_max_fallos: int = 5
     pin_minutos_bloqueo: int = 5  # el primero; cada bloqueo seguido dura el doble
     pin_max_duplicaciones: int = 6  # tope: 5 min · 2^6 = 5 h 20 min
+    # Intentos de ingreso y registro del apoderado (limites.py).
+    ingreso_max_por_correo: int = 10
+    ingreso_max_por_ip: int = 30
+    ingreso_minutos: int = 15
+    registro_max_por_ip: int = 5
+    registro_minutos: int = 60
+    # Cabecera en que el proxy informa la dirección del cliente ("" = no hay proxy). En Render:
+    # CF-Connecting-IP.
+    ip_cabecera: str = ""
     # Estudiantes por cuenta (RF-A1, actualización 23-nov-2026: antes uno solo).
     max_estudiantes: int = 3
     # Motor adaptativo (modelo_estudiante.md §1-4). En configuración y no en código: se
@@ -82,6 +92,12 @@ class Settings(BaseSettings):
     # Tope mensual de gasto (stack_tecnologico.md §4): alerta al 80 %, corte al 100 %.
     llm_tope_usd: Decimal = Decimal("5")
     llm_alerta_fraccion: Decimal = Decimal("0.8")
+    # Parte del tope que puede usar la generación de ejercicios: el resto queda para los niños.
+    llm_tope_generacion_usd: Decimal = Decimal("2")
+    # Llamadas respondidas por estudiante y día (hora de Chile); después, mensajes locales.
+    llm_cuota_diaria_estudiante: int = 60
+    # Problemas que el pipeline descarta en 24 h antes de dejar descansar una celda.
+    llm_descartes_por_celda: int = 6
     # Precios de referencia por millón de tokens: verificar en la página oficial de OpenAI.
     llm_precio_entrada_usd_mtok: Decimal = Decimal("0.20")
     llm_precio_salida_usd_mtok: Decimal = Decimal("1.25")

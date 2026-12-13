@@ -289,6 +289,16 @@ function PanelEstudiante({
           Salir
         </Text>
       </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityHint="Abre una pantalla que pide tu contraseña."
+        onPress={() => router.push('/apoderado/cuenta')}
+        className="py-2"
+      >
+        <Text className={`font-nunito-bold text-red-700 underline ${g ? 'text-sm' : 'text-xs'}`}>
+          Borrar mi cuenta
+        </Text>
+      </Pressable>
     </View>
   );
 
