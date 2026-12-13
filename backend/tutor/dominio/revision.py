@@ -14,6 +14,8 @@ administración en la app). Nada generado por el LLM llega a los estudiantes sin
     python -m tutor.dominio.revision aplicar planilla.yaml   # aplica las decisiones firmadas
 
 El <id> puede ser el UUID completo o sus primeros caracteres (los que muestra "pendientes").
+`exportar` no reemplaza una planilla con decisiones escritas, salvo con --forzar. Si un comando no
+pudo hacer lo que se le pidió, termina con un código distinto de 0.
 """
 
 import argparse
@@ -24,7 +26,8 @@ from pathlib import Path
 from sqlalchemy import String, case, cast, select
 from sqlalchemy.orm import Session
 
-from tutor.modelos import Ejercicio
+from tutor.dominio.verificacion import pasos_sin_verificar
+from tutor.modelos import Ejercicio, Unidad
 
 
 class NoEncontrado(Exception):
@@ -89,6 +92,8 @@ def ficha(e: Ejercicio) -> str:
             for err in e.errores_comunes
         ],
     ]
+    if e.fuente == "llm" and (sin_verificar := pasos_sin_verificar(e.solucion_referencia)):
+        lineas.append(f"PASOS SIN VERIFICAR: {', '.join(map(str, sin_verificar))}")
     if e.motivo_descarte:
         lineas.append(f"MOTIVO DEL DESCARTE: {e.motivo_descarte}")
     return "\n".join(lineas)
@@ -123,6 +128,9 @@ def main(argumentos: list[str] | None = None) -> None:
     exportar_ = ordenes.add_parser("exportar", help="escribe una planilla con los pendientes")
     exportar_.add_argument("archivo", type=Path)
     exportar_.add_argument("--unidades", nargs="+", metavar="OA")
+    exportar_.add_argument(
+        "--forzar", action="store_true", help="reemplaza la planilla aunque tenga decisiones"
+    )
     aplicar_ = ordenes.add_parser("aplicar", help="aplica las decisiones de una planilla")
     aplicar_.add_argument("archivo", type=Path)
     args = analizador.parse_args(argumentos)
@@ -132,23 +140,30 @@ def main(argumentos: list[str] | None = None) -> None:
     with SessionLocal() as sesion:
         try:
             _ejecutar(sesion, args)
-        except (NoEncontrado, ValueError) as error:
+        except (NoEncontrado, ValueError, OSError) as error:
             print(error)
             sys.exit(1)
 
 
+def _exigir_unidades(sesion: Session, unidades: list[str] | None) -> None:
+    """Un id mal escrito no puede terminar en «0 problemas» como si todo estuviera bien."""
+    faltan = [u for u in unidades or [] if sesion.get(Unidad, u) is None]
+    if faltan:
+        raise ValueError(f"No existe la unidad {', '.join(faltan)}. Ejemplo: 4B-OA7.")
+
+
 def _ejecutar(sesion: Session, args: argparse.Namespace) -> None:
+    _exigir_unidades(sesion, getattr(args, "unidades", None))
     if args.orden == "generar":
         from tutor.dominio.verbales import reponer_verbales
         from tutor.llm.adaptador import get_adaptador
 
         resultado = reponer_verbales(sesion, get_adaptador(), unidades=args.unidades)
         if resultado.pospuesto and not (resultado.verificados or resultado.descartados):
-            print(
+            raise ValueError(
                 "El LLM no está disponible (sin clave, sin presupuesto o con fallas): "
                 "no se generó nada. El banco sigue sirviendo lo que tiene."
             )
-            return
         print(f"Verificados (esperan revisión): {resultado.verificados}.")
         print(f"Descartados por el pipeline: {resultado.descartados}.")
         for motivo in resultado.motivos:
@@ -165,7 +180,7 @@ def _ejecutar(sesion: Session, args: argparse.Namespace) -> None:
 
         if args.orden == "exportar":
             filas = planilla.exportar(sesion, args.unidades)
-            planilla.escribir(filas, args.archivo)
+            planilla.escribir(filas, args.archivo, args.forzar)
             print(f"{len(filas)} problemas en {args.archivo}.")
             return
         cuenta, avisos = planilla.aplicar(sesion, planilla.leer(args.archivo))
@@ -173,6 +188,8 @@ def _ejecutar(sesion: Session, args: argparse.Namespace) -> None:
             print(f"{tipo}: {n}")
         for aviso in avisos:
             print(f"  · {aviso}")
+        if avisos:
+            raise ValueError(f"Quedaron {len(avisos)} filas sin aplicar: corrígelas y repite.")
     elif args.orden == "pendientes":
         lista = pendientes(sesion)
         print(f"{len(lista)} ejercicios esperan revisión.")

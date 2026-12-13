@@ -7,6 +7,7 @@ entra en rotación sin pasar las capas 1-2 y la revisión humana, y que sin LLM 
 import argparse
 import itertools
 import random
+from contextlib import nullcontext
 from datetime import timedelta
 
 import pytest
@@ -308,6 +309,146 @@ def test_descartar_sin_motivo_no_se_aplica(sesion, pendientes):
     filas[0].update(decision="descartar", revisor="Benjamín Ayala")
     cuenta, avisos = planilla.aplicar(sesion, filas)
     assert not cuenta["descartados"] and "motivo" in avisos[0]
+
+
+# Los comandos no pierden trabajo ni ocultan fallas ---------------------------------------
+
+
+def test_no_se_pisa_una_planilla_con_trabajo_de_una_persona(sesion, pendientes, tmp_path):
+    ruta = tmp_path / "p.yaml"
+    filas = planilla.exportar(sesion)
+    planilla.escribir(filas, ruta)
+    planilla.escribir(filas, ruta)  # sin nada escrito, se puede volver a exportar
+
+    for campo in ("decision", "motivo", "revisor", "comentario_ia", "recomendacion_ia"):
+        editadas = planilla.leer(ruta)
+        editadas[0][campo] = "algo"
+        planilla.escribir(editadas, ruta, forzar=True)
+        antes = ruta.read_bytes()
+        with pytest.raises(ValueError, match=filas[0]["id"][:8]):
+            planilla.escribir(filas, ruta)
+        assert ruta.read_bytes() == antes
+        planilla.escribir(filas, ruta, forzar=True)
+
+    with pytest.raises(ValueError, match="3 problemas"):
+        planilla.escribir(filas[:3], ruta)
+
+
+@pytest.fixture
+def comando(sesion, monkeypatch, capsys):
+    """Ejecuta `revision` como en la terminal. Devuelve (código de salida, lo que escribió)."""
+    monkeypatch.setattr("tutor.db.SessionLocal", lambda: nullcontext(sesion))
+
+    def ejecutar(*argumentos: str) -> tuple[int, str]:
+        capsys.readouterr()
+        try:
+            revision.main(list(argumentos))
+            codigo = 0
+        except SystemExit as salida:
+            codigo = salida.code
+        return codigo, capsys.readouterr().out
+
+    return ejecutar
+
+
+def test_generar_sin_clave_termina_con_error(catalogo, comando, monkeypatch):
+    monkeypatch.setattr("tutor.llm.adaptador.get_adaptador", lambda: AdaptadorLLM(None))
+    codigo, salida = comando("generar")
+    assert codigo == 1 and "no se generó nada" in salida
+
+
+def test_una_unidad_que_no_existe_termina_con_error(catalogo, comando, monkeypatch, tmp_path):
+    proveedor = simulador()
+    monkeypatch.setattr("tutor.llm.adaptador.get_adaptador", lambda: _adaptador(proveedor))
+    codigo, salida = comando("generar", "--unidades", "4B-OA3", "4B-OA99")
+    assert codigo == 1 and "4B-OA99" in salida and "4B-OA3" not in salida
+    assert not proveedor.solicitudes  # se revisa antes de gastar
+
+    codigo, salida = comando("exportar", str(tmp_path / "p.yaml"), "--unidades", "4B-OA99")
+    assert codigo == 1 and "4B-OA99" in salida
+    assert not (tmp_path / "p.yaml").exists()
+
+
+def test_generar_bien_termina_sin_error(catalogo, comando, monkeypatch):
+    monkeypatch.setattr("tutor.llm.adaptador.get_adaptador", lambda: _adaptador(simulador()))
+    codigo, salida = comando("generar", "--unidades", "4B-OA3")
+    assert codigo == 0 and "(esperan revisión): 3" in salida
+
+
+def test_aplicar_con_avisos_termina_con_error_y_aplica_lo_demas(
+    sesion, pendientes, comando, tmp_path
+):
+    ruta = tmp_path / "p.yaml"
+    filas = planilla.exportar(sesion)
+    filas[0].update(decision="aprobar", revisor="Iván Diaz")
+    filas[1].update(decision="aprobar")  # sin revisor
+    planilla.escribir(filas, ruta)
+    codigo, salida = comando("aplicar", str(ruta))
+    assert codigo == 1 and "no revisor" in salida
+    assert len(_llm(sesion, "activo")) == 1
+
+    filas[1].update(revisor="Iván Diaz")
+    planilla.escribir(filas, ruta, forzar=True)
+    assert comando("aplicar", str(ruta))[0] == 0
+
+
+def test_aplicar_una_planilla_que_no_existe_termina_con_error(comando, tmp_path):
+    codigo, salida = comando("aplicar", str(tmp_path / "nada.yaml"))
+    assert codigo == 1 and "nada.yaml" in salida
+
+
+def test_exportar_una_planilla_llena_pide_forzar(sesion, pendientes, comando, tmp_path):
+    ruta = tmp_path / "p.yaml"
+    filas = planilla.exportar(sesion)
+    filas[0].update(decision="aprobar")
+    planilla.escribir(filas, ruta)
+    codigo, salida = comando("exportar", str(ruta))
+    assert codigo == 1 and "--forzar" in salida
+    assert comando("exportar", str(ruta), "--forzar")[0] == 0
+    assert planilla.leer(ruta)[0]["decision"] is None
+
+
+# Pasos que el verificador no puede leer ------------------------------------------------------
+
+
+def _con_unidades(n: int) -> EjercicioLLM:
+    """La cuenta del paso 1 lleva unidades: el verificador no la puede leer."""
+    ej = problema_dinero(n)
+    primero = "3 cuadernos + 4 lápices = 9 útiles."
+    return ej.model_copy(update={"solucion_referencia": [primero, *ej.solucion_referencia]})
+
+
+def test_un_problema_con_pasos_sin_verificar_queda_dudoso_y_avisa(sesion, catalogo):
+    proveedor = simulador(_con_unidades, triaje="ok")
+    resultado = reponer_verbales(sesion, _adaptador(proveedor), random.Random(1), ["4B-OA3"])
+    assert resultado.verificados == 3 and resultado.descartados == 0
+    e = _llm(sesion, "verificado")[0]
+    assert e.veredicto_triaje == "dudoso"
+    assert "PASOS SIN VERIFICAR: 1" in revision.ficha(e)
+    assert planilla.fila(e)["pasos_sin_verificar"] == [1]
+    # El resultado ya se sabe: no se paga el triaje.
+    assert all(s.esquema is EjercicioLLM for s in proveedor.solicitudes)
+
+
+def test_la_ficha_no_avisa_si_todo_se_verifico(pendientes):
+    assert "SIN VERIFICAR" not in revision.ficha(pendientes[0])
+    assert planilla.fila(pendientes[0])["pasos_sin_verificar"] == []
+
+
+def test_si_la_segunda_resolucion_no_responde_se_pospone_sin_descartar(sesion, catalogo):
+    """Una caída del LLM no es un problema malo: descartarlo pondría la celda en descanso."""
+    proveedor = simulador(problema_fracciones)
+    original = proveedor._funcion
+
+    def sin_segunda(solicitud):
+        if solicitud.esquema is SolucionLLM:
+            raise ErrorPermanente("caído")
+        return original(solicitud)
+
+    proveedor._funcion = sin_segunda
+    resultado = reponer_verbales(sesion, _adaptador(proveedor), random.Random(1), ["4B-OA9"])
+    assert resultado.pospuesto and resultado.descartados == 0
+    assert _llm(sesion) == []
 
 
 # Planificador (reposición automática) ---------------------------------------------------

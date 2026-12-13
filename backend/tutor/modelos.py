@@ -314,3 +314,17 @@ class EventoFiltro(Base):
     operacion: Mapped[str] = mapped_column(Text)
     texto_bloqueado: Mapped[str] = mapped_column(Text)  # datos sintéticos (RNF-S4)
     creado_en: Mapped[datetime] = mapped_column(DateTime(timezone=True), **AHORA)
+
+
+class PasadaReposicion(Base):
+    """Una pasada de reposición del banco (planificador.py). Sin `fin`: se cortó."""
+
+    __tablename__ = "pasada_reposicion"
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    inicio: Mapped[datetime] = mapped_column(DateTime(timezone=True), **AHORA)
+    fin: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    parametricos: Mapped[int] = mapped_column(Integer, server_default=text("0"))
+    verbales: Mapped[int] = mapped_column(Integer, server_default=text("0"))
+    descartados: Mapped[int] = mapped_column(Integer, server_default=text("0"))
+    error: Mapped[str | None] = mapped_column(Text)

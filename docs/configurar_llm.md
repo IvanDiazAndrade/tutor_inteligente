@@ -34,6 +34,9 @@ tenga la clave de OpenAI (estrategia_llm.md).
 
 ## Cómo verificar
 
+- `GET /salud` dice `"llm": "activo"` si hay una clave configurada (no comprueba que sirva). Sin
+  clave, o si una plantilla de `prompts/` tiene un error, el registro del servidor lo avisa al
+  arrancar.
 - En la app, responder mal un ejercicio: el mensaje cambia respecto del local y la
   respuesta de la API trae `degradado: false`.
 - En la base de datos:

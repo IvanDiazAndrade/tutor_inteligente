@@ -130,7 +130,7 @@ El mismo `DominioOA` se proyecta distinto por rol (AD-8: una fuente de verdad, d
 ## 7. Casos borde
 
 - **RF-P7 (3 fallos consecutivos → explicación guiada):** los 3 intentos fallidos ya bajaron el índice por la vía normal; la explicación guiada no lo modifica, y el **ejercicio análogo** que la acompaña cuenta como un intento normal. Si con eso el índice cayó bajo 0,4, la baja de nivel ya ocurrió — la explicación guiada y la bajada de nivel se complementan, no se duplican.
-- **Celda agotada** (el estudiante vio los 5 ejercicios activos de su unidad×nivel): se re-sirve el ejercicio respondido hace más tiempo mientras el proceso de reposición (F5) rellena la celda; el umbral de reposición de `modelo_dominio.md` §5 hace este caso poco frecuente.
+- **Celda agotada** (el estudiante vio todos los ejercicios activos de su unidad×nivel: hasta 20 paramétricos, más los verbales): se re-sirve el ejercicio respondido hace más tiempo mientras el proceso de reposición (F5) rellena la celda; el umbral de reposición de `modelo_dominio.md` §5 hace este caso poco frecuente.
 - **Cambio de curso del estudiante** (nuevo año escolar, RF-A3): los índices se conservan — las unidades del curso anterior pasan a ser material de repaso, no se reinician.
 
 ---

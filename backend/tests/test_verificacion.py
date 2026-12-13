@@ -1,9 +1,14 @@
-"""Capas 1 y 2 del pipeline de ejercicios verbales (modelo_dominio.md §8): funciones puras."""
+"""Capas 1 y 2 del pipeline de ejercicios verbales: funciones puras."""
+
+import time
+from types import SimpleNamespace
 
 import pytest
 
+from tutor.dominio import aprobados
 from tutor.dominio.verificacion import (
     operaciones,
+    pasos_sin_verificar,
     respuesta_canonica,
     verificar,
     verificar_aritmetica,
@@ -208,3 +213,113 @@ def test_la_respuesta_se_guarda_sin_signo_peso_ni_punto_de_miles():
     assert respuesta_canonica("$3.800", "numerico") == "3800"
     assert respuesta_canonica("2,50", "numerico") == "2,5"
     assert respuesta_canonica("1  1 / 2", "fraccion") == "1 1/2"
+
+
+# Leer bien los pasos ----------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("texto", "calculado"),
+    [
+        ("Paso 1: 2.450 + 890 = 3.340", 3340),
+        ("Paso 1 : 2.450 + 890 = 3.340", 3340),
+        ("Paso 2:2.450 + 890 = 3.340", 3340),
+        ("En el paso 2: 12 : 4 = 3", 3),
+        ("Gasta en los 3: 24 + 6 = 30", 30),
+        ("24 : 6 = 4", 4),
+        ("24:6 = 4", 4),
+        ("24 ÷ 6 = 4", 4),
+        ("6500÷2 = 3250", 3250),
+        ("(20 + 4):6 = 4", 4),
+        ("$6.500:2 = $3.250", 3250),
+    ],
+)
+def test_los_dos_puntos_solo_dividen_cuando_son_una_division(texto, calculado):
+    [(_, valor, escrito, _)] = operaciones(texto)
+    assert valor == escrito == calculado
+
+
+def test_un_problema_con_pasos_numerados_no_se_descarta():
+    pasos = ["Paso 1: 1.200 + 350 = 1.550.", "Paso 2: 2.000 − 1.550 = 450.", "Recibe $450."]
+    assert verificar_aritmetica(_ejercicio(solucion_referencia=pasos)) is None
+
+
+@pytest.mark.parametrize(
+    ("texto", "expresion", "esperado"),
+    [
+        # Antes se leía "(4 + 6) × 3 = 10" y se descartaba un problema correcto.
+        ("(4 + 6) × 3 = 10 × 3 = 30", "(4 + 6) × 3", 30),
+        ("10.000 − 3 × 2.500 = 10.000 − 7.500 = $2.500", "10.000 - 3 × 2.500", 2500),
+        ("3 = 1 + 2", "1 + 2", 3),
+        ("(Gasta 12 + 3 = 15)", "12 + 3", 15),
+        ("(12 + 3 = 15)", "12 + 3", 15),
+        ("- 12 + 3 = 15", "12 + 3", 15),
+        ("El día 4 12 + 3 = 15", "12 + 3", 15),
+    ],
+)
+def test_una_cadena_de_igualdades_es_una_sola_cuenta(texto, expresion, esperado):
+    [(leida, calculado, escrito, _)] = operaciones(texto)
+    assert (leida, calculado, escrito) == (expresion, esperado, esperado)
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "12 + 3 = 15 × 2 = 30",  # cada cuenta está bien, pero 12 + 3 no es 30
+        "12 + 3 = 16 − 1 = 14",
+        "12 + 3 = 16 − 2 = 15",  # el final coincide, lo de al medio no
+        "12 + 3 = 14 + 1 = 15 = 16",
+    ],
+)
+def test_una_cadena_con_una_parte_falsa_se_descarta(texto):
+    [(_, calculado, escrito, _)] = operaciones(texto)
+    assert calculado == 15 and escrito != 15
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "1 + " * 5000 + "= 3 x",
+        "12 : " * 5000,
+        "3 = " * 5000,
+        "(" * 5000 + "1 + 1 = 2",
+        "(" * 5000 + "1" + ")" * 5000 + " + 1 = 2",
+        "=",
+        "",
+    ],
+)
+def test_un_texto_enorme_no_cuelga_la_reposicion(texto):
+    """El texto lo escribe el LLM: con 400 sumandos, la lectura anterior no terminaba nunca."""
+    inicio = time.monotonic()
+    operaciones(texto)
+    pasos_sin_verificar([texto])
+    assert time.monotonic() - inicio < 3
+
+
+@pytest.mark.parametrize(
+    ("solucion", "esperado"),
+    [
+        (["3 kg + 4 kg = 9 kg", "2 + 2 = 4", "12 : 0 = 5"], [1, 3]),
+        (["Primero se suma.", "Recibe $450 de vuelto."], []),  # sin cuentas no hay qué leer
+        (["2 + 2 = 4 y 3 kg + 4 kg = 9 kg"], [1]),
+        (["0 + 5 = 5 y 3 kg + 4 kg = 9 kg"], [1]),
+        # Convertir un número también se comprueba, no solo las operaciones.
+        (["3/4 = 9/12 y 1/3 = 4/12.", "3/5 = 0,6", "1 1/2 = 3/2 = 12/8", "3/4 + 1/4 = 1"], []),
+        (["3/4 = 8/12"], [1]),
+        (["3/4 + 1/4 = 4/4 = 1 litro."], []),
+        (["3/4 + 1/8 = 6/8 + 1/8 = 7/8"], []),
+        (["3 kg + 4 = 4", "4 = 4 + 3 kg", "= 5", "5 ="], [1, 2, 3, 4]),
+        (["12 + 3 = 15 pesos", "Gasta $12 + $3 = $15."], []),
+    ],
+)
+def test_pasos_sin_verificar(solucion, esperado):
+    assert pasos_sin_verificar(solucion) == esperado
+
+
+def test_los_problemas_aprobados_por_el_equipo_siguen_pasando():
+    filas = aprobados.leer()
+    assert len(filas) == 52
+    for f in filas:
+        ej = SimpleNamespace(**f)
+        assert verificar_aritmetica(ej) is None, f["id"]
+        assert pasos_sin_verificar(f["solucion_referencia"]) == [], f["id"]

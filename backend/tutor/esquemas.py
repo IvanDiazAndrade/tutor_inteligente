@@ -16,6 +16,20 @@ class Esquema(BaseModel):
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, from_attributes=True)
 
 
+class Salud(BaseModel):
+    """GET /salud. Sin camelCase: la app ya lee `base_datos`."""
+
+    estado: str
+    version: str
+    base_datos: Literal["ok", "sin conexión"]
+    llm: Literal["activo", "sin clave"]
+    ultima_reposicion: str | None  # la última que terminó bien (ISO 8601, UTC)
+
+
+class Listo(BaseModel):
+    listo: bool
+
+
 def _cabe_en_bcrypt(valor: str) -> str:
     if len(valor.encode()) > MAX_BYTES_BCRYPT:
         raise ValueError(f"no puede superar {MAX_BYTES_BCRYPT} bytes")

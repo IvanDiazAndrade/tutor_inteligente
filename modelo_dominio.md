@@ -3,7 +3,7 @@
 **Proyecto:** Tutor inteligente basado en IA para el aprendizaje de matemáticas — eje de Números, 4°–6° básico.
 **Documento:** Diseño preliminar del modelo del dominio del ITS: catálogo curricular, esquema del ejercicio, corrector programático, catálogo de plantillas de generación, dimensionamiento del banco y pipeline de verificación. Deriva de `requisitos.md` (RF-D1–D8, RNF-P1–P3) y de `arquitectura.md` (§2 mapeo ITS, §3 "Catálogo curricular" y "Generador y banco", AD-2/AD-3/AD-9).
 
-**Decisiones de alcance tomadas con el equipo para este documento:** unidad = OA completo (24 unidades); formatos de respuesta numérico, fracción y ordenar/comparar (sin selección múltiple ni respuesta abierta); fracciones equivalentes aceptadas por defecto con refuerzo de la forma simplificada; representación pictórica SVG para fracciones y decimales; banco inicial 3 niveles × 5 ejercicios por unidad; corrector acepta coma y punto decimal (muestra siempre coma); gold standard de ~60 ejercicios (2 por OA + 1 reservado extra en fracciones/decimales; ampliado el 23-jul-2026).
+**Decisiones de alcance tomadas con el equipo para este documento:** unidad = OA completo (24 unidades); formatos de respuesta numérico, fracción y ordenar/comparar (sin selección múltiple ni respuesta abierta); fracciones equivalentes aceptadas por defecto con refuerzo de la forma simplificada; representación pictórica SVG para fracciones y decimales; banco inicial 3 niveles por unidad, con hasta 20 ejercicios paramétricos por nivel y un objetivo aparte para los verbales; corrector acepta coma y punto decimal (muestra siempre coma); gold standard de ~60 ejercicios (2 por OA + 1 reservado extra en fracciones/decimales; ampliado el 23-jul-2026).
 
 ---
 
@@ -180,11 +180,11 @@ Resumen: **9 unidades solo paramétricas, 10 mixtas, 5 solo LLM.** Los niveles d
 
 | Parámetro | Valor | Justificación |
 |---|---|---|
-| Stock activo objetivo | **5 ejercicios por unidad × nivel** → 24 × 3 × 5 = **360** | variedad suficiente para no repetir en una sesión; dimensionado en AD-3/AD-9 |
-| Mezcla estimada | ~255 paramétricos (71%) / ~105 verbales LLM (29%) | 9 unidades P completas + parte numérica de las 10 mixtas |
+| Stock activo objetivo | **Paramétricos: 20 por unidad × nivel** → 19 plantillas × 3 × 20, menos dos celdas que no tienen tantos ejercicios posibles (4B-OA9 nivel 1: 4; 5B-OA10 nivel 2: 7) = **1.111**. **Verbales: 5** por nivel en las 5 unidades solo LLM y 1 en las 9 mixtas = **102** | los paramétricos no cuestan ni se revisan uno por uno, y con 5 el niño repetía al sexto (actualizado el 13-dic-2026; antes, 5 para todos). Los verbales necesitan revisión humana |
+| Mezcla estimada | 1.111 paramétricos (~92 %) / 102 verbales (~8 %) | 9 unidades P completas + parte numérica de las 10 mixtas |
 | Tasa de descarte esperada (LLM) | 10–20% | EDUMATH reporta ~7% defectuosos solo por matemática; se agrega margen por forma y adecuación |
-| Revisión humana inicial | ~105 verbales × 1–2 min ≈ **2–3,5 h** (equipo) | solo problemas verbales; lo paramétrico se aprueba por plantilla (una vez) |
-| Umbral de reposición | stock `activo` de una celda unidad×nivel < 5 | F5 de la arquitectura |
+| Revisión humana inicial | 102 verbales × 1–2 min ≈ **2–3,5 h** (equipo) | solo problemas verbales; lo paramétrico se aprueba por plantilla (una vez) |
+| Umbral de reposición | menos activos que el objetivo en una celda unidad×nivel; paramétricos y verbales se cuentan por separado | F5 de la arquitectura |
 | Lote de reposición LLM | 10–20 ejercicios → 15–30 min de revisión | mantiene la revisión en sesiones cortas |
 
 ---
@@ -222,7 +222,7 @@ Especificación de las 4 capas enunciadas en `arquitectura.md` F5. Solo la capa 
 
 | Capa | Qué verifica | Cómo | Falla → |
 |---|---|---|---|
-| **1. Aritmética exacta** | que `respuestaFinal` sea consistente con el enunciado y con cada paso de `solucionReferencia` | recomputación en código con aritmética exacta (fracciones como pares de enteros, decimales como enteros escalados — **nunca floats**). Para OA de fracciones: **doble pasada de generación independiente** (RF-D6); si las dos respuestas difieren → descarte directo | `descartado` |
+| **1. Aritmética exacta** | que `respuestaFinal` sea consistente con el enunciado y con cada paso de `solucionReferencia` | recomputación en código con aritmética exacta (fracciones como pares de enteros, decimales como enteros escalados — **nunca floats**). Para OA de fracciones: **doble pasada de generación independiente** (RF-D6); si las dos respuestas difieren → descarte directo; si la segunda no llega, el lote se pospone. Un paso cuya cuenta no se puede leer (p. ej. "3 kg + 4 kg = 7 kg") no descarta el problema: queda `dudoso` y la ficha del revisor dice cuál es | `descartado` |
 | **2. Curricular y de forma** | operandos dentro del `rangoNumerico` del OA; formato ∈ soportados; longitud del enunciado (≤ 60 palabras en 4°, ≤ 80 en 5°–6°); vocabulario alineado a los textos oficiales (lista de términos, RF-P6); parámetros pictóricos coherentes; contexto chileno en dinero | reglas en código sobre el JSON | `descartado` |
 | **3. Triaje LLM** | claridad del enunciado, coherencia enunciado↔solución, adecuación a la edad, unicidad de la respuesta | segunda llamada con rúbrica fija; **solo clasifica** `ok` / `dudoso` para priorizar la cola humana — no aprueba ni descarta por sí solo (F1≈0.58 como juez, BEA 2025) | marca `dudoso` |
 | **4. Compuerta editorial humana** | sentido del enunciado, pertinencia al OA, adecuación cultural/etaria | un integrante del equipo revisa cada verbal (dudosos primero); ~1–2 min por ejercicio | `activo` o `descartado` |
@@ -245,6 +245,6 @@ Los ejercicios **paramétricos omiten las capas 1–4 por ejercicio**: la revisi
 | RF-D8 (extensión Anillo 2) | §1 |
 | RF-D9 (lecciones breves por unidad) | §1.1 |
 | RNF-P1, P3 (corrección ≥95%, contenido curricular) | §7 y §8 |
-| RNF-C1 (costo) | §5 (71% del banco sin costo de API) |
+| RNF-C1 (costo) | §5 (~92% del banco sin costo de API) |
 
 **Se resuelve en tareas siguientes:** redacción completa de los prompts de generación y triaje (tarea 27); definición exacta de niveles por plantilla y fichas de las ~24 plantillas (Fase IV, tarea 57); cómo consume el motor adaptativo la celda unidad×nivel (tarea 22); DDL de base de datos (Fase III, tarea 41).

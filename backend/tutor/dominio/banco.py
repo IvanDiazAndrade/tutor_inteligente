@@ -24,7 +24,7 @@ from tutor.dominio.plantillas import PLANTILLAS, EjercicioGenerado
 from tutor.dominio.plantillas.base import huella
 from tutor.modelos import Ejercicio, Plantilla
 
-STOCK_OBJETIVO = 5  # ejercicios activos por celda unidad × nivel (modelo_dominio.md §5)
+STOCK_OBJETIVO = 20  # paramétricos activos por celda unidad × nivel (modelo_dominio.md §5)
 NIVELES = (1, 2, 3)
 INTENTOS_POR_EJERCICIO = 20  # para evitar ejercicios repetidos dentro de una celda
 
@@ -105,7 +105,8 @@ def reponer_parametricos(
     sesion: Session, azar: random.Random | None = None, objetivo: int = STOCK_OBJETIVO
 ) -> dict[tuple[str, int], int]:
     """Completa cada celda unidad × nivel de las plantillas aprobadas hasta `objetivo`
-    ejercicios activos. Devuelve cuántos se agregaron por celda."""
+    ejercicios paramétricos activos (los verbales van aparte: no les quitan lugar). Devuelve
+    cuántos se agregaron por celda."""
     azar = azar or random.Random()
     lote = f"param-{datetime.now(UTC):%Y%m%d}"
     aprobadas = sesion.scalars(select(Plantilla).where(Plantilla.aprobada)).all()
@@ -122,7 +123,7 @@ def reponer_parametricos(
                     Ejercicio.unidad_id == fila.unidad_id,
                     Ejercicio.nivel == nivel,
                     Ejercicio.estado == "activo",
-                    Ejercicio.fuente != "gold",
+                    Ejercicio.fuente == "parametrica",
                 )
             ).all()
             vistos = {huella(*fila_activa) for fila_activa in activos}

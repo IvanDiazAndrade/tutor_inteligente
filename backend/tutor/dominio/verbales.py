@@ -21,7 +21,12 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from tutor.config import get_settings
-from tutor.dominio.verificacion import respuesta_canonica, valor, verificar
+from tutor.dominio.verificacion import (
+    pasos_sin_verificar,
+    respuesta_canonica,
+    valor,
+    verificar,
+)
 from tutor.llm.adaptador import AdaptadorLLM, EjercicioLLM
 from tutor.modelos import Ejercicio, Unidad
 
@@ -245,24 +250,24 @@ def generar_uno(
     if motivo is None and unidad.id in FRACCIONES:
         segunda = adaptador.resolver(sesion, unidad.curso, ej.enunciado, ej.formato_respuesta)
         if segunda is None:
-            motivo = "no se pudo hacer la segunda resolución independiente"
-        else:
-            try:
-                iguales = valor(segunda.respuesta_final) == valor(ej.respuesta_final)
-            except ValueError:
-                iguales = False
-            if not iguales:
-                motivo = (
-                    f"la segunda resolución da {segunda.respuesta_final} y no {ej.respuesta_final}"
-                )
+            return None  # es una caída del LLM, no un problema malo
+        try:
+            iguales = valor(segunda.respuesta_final) == valor(ej.respuesta_final)
+        except ValueError:
+            iguales = False
+        if not iguales:
+            motivo = f"la segunda resolución da {segunda.respuesta_final} y no {ej.respuesta_final}"
     if motivo:
         fila.estado, fila.motivo_descarte = "descartado", motivo
         sesion.add(fila)
         return fila
 
     fila.respuesta_final = respuesta_canonica(ej.respuesta_final, ej.formato_respuesta)
-    triaje = adaptador.triaje(sesion, unidad.curso, ej.model_dump_json())
-    fila.veredicto_triaje = triaje.veredicto if triaje else None  # sin triaje: revisión normal
+    if pasos_sin_verificar(ej.solucion_referencia):
+        fila.veredicto_triaje = "dudoso"  # ya se sabe: no hace falta pagar el triaje
+    else:
+        triaje = adaptador.triaje(sesion, unidad.curso, ej.model_dump_json())
+        fila.veredicto_triaje = triaje.veredicto if triaje else None  # sin triaje: revisión normal
     fila.estado = "verificado"
     sesion.add(fila)
     return fila

@@ -360,9 +360,31 @@ export interface paths {
     };
     /**
      * Salud
-     * @description Confirma que la API está arriba e informa si alcanza la base de datos. No usa el LLM.
+     * @description Confirma que la API está arriba e informa su estado, sin llamar al LLM. Responde 200
+     *     aunque la base esté caída: Render la usa para reiniciar el servicio, y reiniciarlo no
+     *     arregla la base. Para monitorear está /listo.
      */
     get: operations['salud_salud_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/listo': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Listo
+     * @description Si la API puede atender a los niños: 503 cuando la base de datos no responde.
+     */
+    get: operations['listo_listo_get'];
     put?: never;
     post?: never;
     delete?: never;
@@ -493,6 +515,11 @@ export interface components {
       resumen: string;
       /** Partes */
       partes: components['schemas']['ParteLeccion'][];
+    };
+    /** Listo */
+    Listo: {
+      /** Listo */
+      listo: boolean;
     };
     /**
      * LogroUnidad
@@ -651,6 +678,28 @@ export interface components {
       correctas: number;
       /** Minutospordia */
       minutosPorDia: number[];
+    };
+    /**
+     * Salud
+     * @description GET /salud. Sin camelCase: la app ya lee `base_datos`.
+     */
+    Salud: {
+      /** Estado */
+      estado: string;
+      /** Version */
+      version: string;
+      /**
+       * Base Datos
+       * @enum {string}
+       */
+      base_datos: 'ok' | 'sin conexión';
+      /**
+       * Llm
+       * @enum {string}
+       */
+      llm: 'activo' | 'sin clave';
+      /** Ultima Reposicion */
+      ultima_reposicion: string | null;
     };
     /** SesionPractica */
     SesionPractica: {
@@ -1305,9 +1354,36 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': {
-            [key: string]: string;
-          };
+          'application/json': components['schemas']['Salud'];
+        };
+      };
+    };
+  };
+  listo_listo_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Listo'];
+        };
+      };
+      /** @description La base no responde */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Listo'];
         };
       };
     };

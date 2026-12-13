@@ -58,8 +58,8 @@ def test_toda_instancia_es_coherente(plantilla_id, nivel):
 @pytest.mark.parametrize("plantilla_id", PLANTILLAS)
 @pytest.mark.parametrize("nivel", [1, 2, 3])
 def test_cada_celda_tiene_variedad_para_el_banco(plantilla_id, nivel):
-    """El banco pide 5 ejercicios distintos por celda (modelo_dominio.md §5). 4B-OA9 nivel 1
-    solo admite 4 (pendientes.md §9)."""
+    """Con menos de 5 ejercicios distintos, una sesión corta ya repetiría. 4B-OA9 nivel 1 solo
+    admite 4 (pendientes.md §9). El banco guarda hasta 20 (modelo_dominio.md §5)."""
     distintos = {
         huella(e.enunciado, e.representacion, e.regla_validacion)
         for e in _instancias(plantilla_id, nivel)

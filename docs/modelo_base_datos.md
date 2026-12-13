@@ -145,6 +145,15 @@ erDiagram
         text operacion
         text texto_bloqueado
     }
+    pasada_reposicion {
+        bigint id PK
+        timestamptz inicio
+        timestamptz fin
+        int parametricos
+        int verbales
+        int descartados
+        text error
+    }
 ```
 
 ## 3. DDL (PostgreSQL 16)
@@ -326,17 +335,17 @@ CREATE TABLE evento_filtro (
 
 ## 4. Consultas derivadas (referencia)
 
-**Stock de una celda** (F5, umbral de reposición < 5):
+**Stock de una celda** (F5, celdas bajo el objetivo de 20 paramétricos; los verbales se cuentan aparte):
 
 ```sql
 SELECT u.id, n.nivel, count(e.id) AS activos
 FROM unidad u
 CROSS JOIN generate_series(1, 3) AS n(nivel)
 LEFT JOIN ejercicio e ON e.unidad_id = u.id AND e.nivel = n.nivel
-                     AND e.estado = 'activo' AND e.fuente <> 'gold'
+                     AND e.estado = 'activo' AND e.fuente = 'parametrica'
 WHERE u.activa
 GROUP BY u.id, n.nivel
-HAVING count(e.id) < 5;
+HAVING count(e.id) < 20;
 ```
 
 **Servir un ejercicio no visto** (F1). Si no queda ninguno, se re-sirve el visto hace más tiempo (`modelo_estudiante.md` §7):
@@ -394,4 +403,5 @@ Las garantiza la capa de servicios y se prueban en la tarea 52:
 - **Reintentos seguros** (12-dic-2026): la migración `d7f3b8e15a60` agregó `respuesta_guardada` (ejercicio servido, operación, clave y respuesta). Si la app reintenta con la misma `Idempotency-Key`, recibe lo ya respondido sin contar otro intento ni otra pista. Se borra en cascada con el ejercicio servido y, por lo tanto, con el perfil.
 - **Bloqueo del PIN** (12-dic-2026): la migración `e8a4c9f26b71` agregó `estudiante.pin_bloqueos`. El primer bloqueo dura 5 minutos y cada bloqueo seguido, el doble, hasta 5 h 20 min. Un ingreso correcto o un PIN nuevo lo vuelven a 0.
 - **Versión de los tokens** (13-dic-2026): la migración `f1b6d3a8c204` agregó `token_version` a `apoderado` y `estudiante`. Cambiar el PIN o la contraseña la sube, y los tokens emitidos antes dejan de servir.
+- **Pasadas de reposición** (13-dic-2026): la migración `a9d2c7e41f58` agregó `pasada_reposicion` (inicio, fin, paramétricos, verbales, descartados y error). Una fila por pasada, también si falla; sin `fin`, el proceso se cortó. `GET /salud` informa la última que terminó bien.
 - **Retención de `evento_filtro.texto_bloqueado`:** es útil para analizar los fallos de la prueba adversarial. Si en el futuro se opera con usuarios reales, conviene fijar un plazo de borrado.

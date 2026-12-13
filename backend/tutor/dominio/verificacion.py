@@ -20,14 +20,18 @@ from tutor.mensajes import revela
 
 # Número escrito como en Chile: 1.500 · 2,75 · 3/4 · 1 1/2 (el punto solo como separador de miles).
 NUMERO = r"(?:\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:,\d+)?(?:\s\d+/\d+|/\d+)?)"
-_OPERANDO = rf"\(*\s*{NUMERO}\s*\)*"
-_EXPRESION = rf"{_OPERANDO}(?:\s*[-+×:]\s*{_OPERANDO})+"
-_IGUALDAD = re.compile(rf"(?<![\d,./])({_EXPRESION})\s*=\s*({NUMERO})(?![\d/])")
-_FICHA = re.compile(rf"{NUMERO}|[-+×:()]")
+OPERADORES = "+-×:"
+# Las piezas de un paso: números (no partes de otra cosa, como 12/5/2026), signos y palabras.
+_PIEZA = re.compile(rf"(?<![\d,./])(?>{NUMERO})(?![\d/]|[.,]\d)|\S")
+_ETIQUETA = re.compile(r"\bpaso\s+\d+\s*[:)-]", re.IGNORECASE)
 _NUMERO = re.compile(rf"(?<![\d,./]){NUMERO}(?![\d/])")
 # Números chicos que una solución puede usar sin que estén escritos ("la mitad" es : 2).
 CONSTANTES = {Fraction(n) for n in range(13)} | {Fraction(10**k) for k in range(1, 4)}
 MONEDA_EXTRANJERA = re.compile(r"d[óo]lar|euro|€|US\$|USD", re.IGNORECASE)
+
+
+# Lo que hay a un lado de un "=": sus números y signos, y cuánto vale.
+Lado = tuple[list[str], Fraction]
 
 
 class EjercicioVerbal(Protocol):
@@ -40,10 +44,11 @@ class EjercicioVerbal(Protocol):
 
 
 def normalizar(texto: str) -> str:
-    """Sin signo peso y con los signos de operación de siempre: × para multiplicar, : para
-    dividir y - para restar."""
-    t = texto.replace("$", "").replace("−", "-").replace("–", "-").replace("÷", ":")
-    return re.sub(r"(?<=\d)\s*[x·*×]\s*(?=\d)", " × ", t)
+    """Sin signo peso ni "Paso 1:", y con los signos de operación de siempre: × para
+    multiplicar, : para dividir y - para restar."""
+    t = texto.replace("$", "").replace("−", "-").replace("–", "-").replace("÷", " : ")
+    t = _ETIQUETA.sub("", t)
+    return re.sub(r"(?<=[\d)])\s*[x·*×]\s*(?=[\d(])", " × ", t)
 
 
 def valor(texto: str) -> Fraction:
@@ -104,19 +109,120 @@ def _evaluar(fichas: list[str]) -> Fraction:
     return resultado
 
 
+def _dividen(linea: str, i: int) -> bool:
+    """Los dos puntos dividen con un espacio antes ("24 : 6") o pegados por ambos lados ("24:6").
+    Si no, son puntuación: "Gasta en los 3: 24 + 6 = 30"."""
+    antes, despues = linea[i - 1 : i], linea[i + 1 : i + 2]
+    return (
+        antes.isspace()
+        or (antes.isdigit() or antes == ")")
+        and (despues.isdigit() or despues == "(")
+    )
+
+
+def _lado(fichas: list[str]) -> Lado | None:
+    """Un número o una cuenta con su valor, o None si no está completa o no se puede calcular."""
+    while fichas.count("(") > fichas.count(")") and fichas[0] == "(":
+        fichas = fichas[1:]  # "(12 + 3 = 15)": los paréntesis encierran toda la igualdad
+    while fichas.count(")") > fichas.count("(") and fichas[-1] == ")":
+        fichas = fichas[:-1]
+    try:
+        return fichas, _evaluar(fichas)
+    except (FormatoInvalido, ValueError, ZeroDivisionError, IndexError, RecursionError):
+        return None
+
+
+def _elementos(linea: str) -> list[Lado | str | None]:
+    """La línea como una secuencia de lados, signos "=" y None (texto, o un lado ilegible)."""
+    elementos: list[Lado | str | None] = []
+    fichas: list[str] = []
+
+    def cerrar() -> None:
+        nonlocal fichas
+        if fichas:
+            elementos.append(_lado(fichas))
+        fichas = []
+
+    for pieza in _PIEZA.finditer(linea):
+        ficha = pieza.group()
+        espera_numero = bool(fichas) and fichas[-1] in OPERADORES + "("
+        if ficha == "=":
+            cerrar()
+            elementos.append("=")
+        elif ficha[0].isdigit() or ficha == "(":
+            if not espera_numero:
+                cerrar()
+            fichas.append(ficha)
+        elif (
+            ficha in "+-×"
+            or (ficha == ")" and fichas)
+            or (ficha == ":" and fichas and _dividen(linea, pieza.start()))
+        ):
+            fichas.append(ficha)  # si queda mal puesto ("kg + 4"), el lado no se podrá evaluar
+        else:
+            cerrar()
+            elementos.append(None)
+    cerrar()
+    return elementos
+
+
+def _lineas(texto: str) -> list[list[Lado | str | None]]:
+    """Cada línea en sus elementos. Recorre el texto una sola vez: lo escribe el LLM, y con una
+    expresión regular una suma muy larga tardaba un tiempo sin límite (13-dic-2026)."""
+    # "- 12 + 3 = 15": ese primer guion es una viñeta.
+    return [_elementos(re.sub(r"^\s*-\s", "", linea)) for linea in normalizar(texto).splitlines()]
+
+
 def operaciones(texto: str) -> list[tuple[str, Fraction, Fraction, list[Fraction]]]:
-    """Las igualdades "expresión = resultado" de un texto: (expresión, valor calculado, valor
-    escrito, operandos). Las que no se pueden leer se omiten."""
+    """Las igualdades con alguna cuenta de un texto: (expresión, valor calculado, valor escrito,
+    operandos). Las que no se pueden leer se omiten (ver pasos_sin_verificar).
+
+    Una cadena como "(4 + 6) × 3 = 10 × 3 = 30" es una sola operación: la primera cuenta, que
+    tiene que valer lo mismo que todo lo demás."""
     encontradas = []
-    for expresion, escrito in _IGUALDAD.findall(normalizar(texto)):
-        fichas = _FICHA.findall(expresion)
-        try:
-            calculado = _evaluar(fichas)
-            operandos = [valor(f) for f in fichas if f not in "+-×:()"]
-            encontradas.append((expresion.strip(), calculado, valor(escrito), operandos))
-        except (FormatoInvalido, ValueError, ZeroDivisionError, IndexError):
-            continue
+    for elementos in _lineas(texto):
+        cadena: list[Lado] = []
+        for i, elemento in enumerate([*elementos, None]):
+            if isinstance(elemento, tuple) and (not cadena or elementos[i - 1] == "="):
+                cadena.append(elemento)
+                continue
+            if elemento == "=" and cadena and elementos[i - 1] is not None:
+                continue
+            cuenta = next((lado for lado in cadena if len(lado[0]) > 1), None)
+            if cuenta and len(cadena) > 1:
+                fichas, calculado = cuenta
+                escrito = next((v for _, v in cadena if v != calculado), calculado)
+                expresion = " ".join(fichas).replace("( ", "(").replace(" )", ")")
+                operandos = [valor(f) for f in fichas if f[0].isdigit()]
+                encontradas.append((expresion, calculado, escrito, operandos))
+            cadena = [elemento] if isinstance(elemento, tuple) else []
     return encontradas
+
+
+def pasos_sin_verificar(solucion: list[str]) -> list[int]:
+    """Los pasos (desde 1) con algún "=" que no se pudo comprobar: con unidades entremedio, una
+    división por cero, dos números que no valen lo mismo... Pueden estar bien, pero los tiene
+    que mirar una persona."""
+
+    def comprobado(elementos: list, i: int) -> bool:
+        izquierdo, derecho = elementos[i - 1 : i], elementos[i + 1 : i + 2]
+        return bool(
+            izquierdo
+            and derecho
+            and isinstance(izquierdo[0], tuple)
+            and isinstance(derecho[0], tuple)
+            and izquierdo[0][1] == derecho[0][1]
+        )
+
+    return [
+        numero_paso
+        for numero_paso, paso in enumerate(solucion, 1)
+        if any(
+            elemento == "=" and not comprobado(elementos, i)
+            for elementos in _lineas(paso)
+            for i, elemento in enumerate(elementos)
+        )
+    ]
 
 
 def _escrito(v: Fraction) -> str:

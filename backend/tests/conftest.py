@@ -155,7 +155,7 @@ def api_real(motor):
             conexion.execute(
                 text(
                     "TRUNCATE apoderado, unidad, plantilla, ejercicio, llamada_llm, "
-                    "evento_filtro CASCADE"
+                    "evento_filtro, pasada_reposicion CASCADE"
                 )
             )
 

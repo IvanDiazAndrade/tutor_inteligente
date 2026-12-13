@@ -1,9 +1,11 @@
 """Flujo del ejercicio de punta a punta: F1, F2, F3 y resolvamos juntos."""
 
 import uuid
+from datetime import timedelta
 from decimal import Decimal
 
-from sqlalchemy import update
+import pytest
+from sqlalchemy import select, update
 
 from tests.conftest import UNIDAD
 from tutor.modelos import (
@@ -13,6 +15,7 @@ from tutor.modelos import (
     EjercicioServido,
     Estudiante,
     Intento,
+    Unidad,
 )
 from tutor.seguridad import crear_token
 
@@ -52,11 +55,66 @@ def test_servir_no_envia_la_respuesta_ni_la_solucion(cliente, cabecera):
     assert prohibidos.isdisjoint(ejercicio)
 
 
-def test_unidades_sin_ejercicios_o_de_un_curso_superior(cliente, cabecera):
-    sin_banco = cliente.post("/estudiante/unidades/5B-OA7/ejercicio", headers=cabecera)
-    assert sin_banco.status_code == 404
-    superior = cliente.post("/estudiante/unidades/6B-OA2/ejercicio", headers=cabecera)
-    assert superior.status_code == 404
+def _pedir(cliente, cabecera, unidad=UNIDAD) -> tuple[int, str | None]:
+    respuesta = cliente.post(f"/estudiante/unidades/{unidad}/ejercicio", headers=cabecera)
+    return respuesta.status_code, respuesta.json().get("detail")
+
+
+NO_HAY_UNIDAD = (404, "Unidad no encontrada.")
+NO_HAY_EJERCICIOS = (404, "Todavía no hay ejercicios para esta unidad.")
+
+
+def test_una_unidad_sin_banco_no_sirve_nada(cliente, cabecera):
+    assert _pedir(cliente, cabecera, "5B-OA7") == NO_HAY_EJERCICIOS
+    assert _pedir(cliente, cabecera, "5B-OA99") == NO_HAY_UNIDAD
+
+
+def test_nunca_sirve_una_unidad_de_un_curso_superior(cliente, cabecera, sesion, estudiante):
+    """Con el banco cargado: si la regla se perdiera, habría qué servir."""
+    estudiante.curso = 4
+    assert _pedir(cliente, cabecera) == NO_HAY_UNIDAD
+    estudiante.curso = 6  # las de cursos anteriores sí
+    assert _pedir(cliente, cabecera)[0] == 201
+
+
+def test_nunca_sirve_una_unidad_inactiva(cliente, cabecera, sesion):
+    sesion.get(Unidad, UNIDAD).activa = False
+    assert _pedir(cliente, cabecera) == NO_HAY_UNIDAD
+
+
+@pytest.mark.parametrize(
+    "cambio",
+    [
+        {"estado": "retirado"},
+        {"estado": "descartado"},
+        {"estado": "verificado"},  # espera la revisión humana
+        {"estado": "borrador"},
+        {"fuente": "gold", "uso_gold": "validacion"},
+    ],
+)
+def test_nunca_sirve_lo_que_no_esta_en_rotacion(cliente, cabecera, sesion, cambio):
+    sesion.execute(update(Ejercicio).values(**cambio))
+    assert _pedir(cliente, cabecera) == NO_HAY_EJERCICIOS
+
+
+def test_no_repite_hasta_verlos_todos_y_empieza_por_el_mas_antiguo(cliente, cabecera, sesion):
+    """Quedan 5 ejercicios: salen los 5, y después en el mismo orden."""
+    _retirar(sesion, 1, 3)
+    sobran = sesion.scalars(select(Ejercicio).where(Ejercicio.nivel == 2).offset(5)).all()
+    for e in sobran:
+        e.estado = "retirado"
+
+    vistos = []
+    for minuto in range(10):
+        servido_id = uuid.UUID(_servir(cliente, cabecera)["servidoId"])
+        servido = sesion.get(EjercicioServido, servido_id)
+        vistos.append(servido.ejercicio_id)
+        # La prueba ocurre en una sola transacción, con la misma hora para todo: se simula el paso
+        # del tiempo.
+        servido.servido_en += timedelta(minutes=minuto)
+
+    assert len(set(vistos[:5])) == 5
+    assert vistos[5:] == vistos[:5]
 
 
 def test_respuesta_correcta_da_puntos_y_sube_el_indice(cliente, cabecera, sesion, estudiante):

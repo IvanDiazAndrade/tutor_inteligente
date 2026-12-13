@@ -245,7 +245,7 @@ sequenceDiagram
 
     J->>DB: pg_try_advisory_lock (un solo ejecutor)
     J->>B: celdasConStockBajo()
-    loop cada celda con < 5 activos
+    loop cada celda bajo su objetivo
         alt la unidad tiene plantilla paramétrica aprobada
             J->>GP: instanciar(plantilla, nivel)
             GP-->>J: ejercicio correcto por construcción
@@ -266,6 +266,7 @@ sequenceDiagram
             end
         end
     end
+    J->>DB: INSERT pasada_reposicion (cuánto agregó, o el error)
     Note over R,DB: más tarde, CU-14 por CLI
     R->>DB: revisa los verificados (dudosos primero) → activo o descartado
 ```

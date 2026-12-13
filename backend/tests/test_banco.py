@@ -17,6 +17,7 @@ from tutor.dominio.banco import (
     stock_por_celda,
 )
 from tutor.dominio.plantillas import PLANTILLAS
+from tutor.dominio.plantillas.base import huella
 from tutor.modelos import Ejercicio, Plantilla
 
 
@@ -51,18 +52,44 @@ def test_reponer_solo_completa_lo_que_falta_y_sin_repetir(banco):
 
     assert reponer_parametricos(banco, random.Random(3)) == {}  # nada nuevo que agregar
     for nivel in (1, 2, 3):
-        enunciados = banco.scalars(
-            select(Ejercicio.enunciado).where(
-                Ejercicio.unidad_id == "4B-OA9", Ejercicio.nivel == nivel
-            )
+        celda = banco.scalars(
+            select(Ejercicio).where(Ejercicio.unidad_id == "4B-OA9", Ejercicio.nivel == nivel)
         ).all()
-        assert len(enunciados) == len(set(enunciados))  # nunca repite un enunciado
-        assert len(enunciados) <= STOCK_OBJETIVO
+        # La misma suma con y sin figura cuenta como dos ejercicios (ver huella).
+        distintos = {huella(e.enunciado, e.representacion, e.regla_validacion) for e in celda}
+        assert len(distintos) == len(celda) <= STOCK_OBJETIVO
+
+
+def test_el_objetivo_es_de_20_ejercicios_por_celda():
+    assert STOCK_OBJETIVO == 20
+
+
+def test_los_problemas_verbales_no_ocupan_el_lugar_de_los_parametricos(banco):
+    aprobar_plantilla(banco, "5B-OA4-div-resto", revisor="Equipo")
+    for n in range(2):
+        banco.add(
+            Ejercicio(
+                unidad_id="5B-OA4",
+                nivel=1,
+                fuente="llm",
+                estado="activo",
+                enunciado=f"Problema verbal {n}",
+                formato_respuesta="numerico",
+                respuesta_final="5",
+                solucion_referencia=["10 : 2 = 5"],
+                pistas=["a", "b", "c"],
+            )
+        )
+    banco.commit()
+
+    assert reponer_parametricos(banco, random.Random(1))[("5B-OA4", 1)] == 20
+    assert stock_por_celda(banco)[("5B-OA4", 1)] == 22
+    assert reponer_parametricos(banco, random.Random(2)) == {}
 
 
 def test_una_celda_con_pocos_ejercicios_posibles_no_se_rellena_con_repetidos(banco):
     """Límite del diseño (§4.2): en el nivel 1 de 4B-OA9 (denominador ≤ 4 y resultado propio)
-    solo existen 4 ejercicios distintos, menos que el stock objetivo de 5."""
+    solo existen 4 ejercicios distintos, menos que el stock objetivo."""
     aprobar_plantilla(banco, "4B-OA9-suma-igual-den", revisor="Equipo")
     reponer_parametricos(banco, random.Random(4))
 
@@ -127,7 +154,7 @@ def test_la_herramienta_avisa_lo_pendiente_y_repone_al_aprobar(banco, monkeypatc
     assert "5B-OA4-div-resto" in capsys.readouterr().out
 
     main(["aprobar", "5B-OA4-div-resto", "--revisor", "Equipo"])
-    assert "retirados: 15" in capsys.readouterr().out
+    assert f"retirados: {3 * STOCK_OBJETIVO}" in capsys.readouterr().out
     assert stock_por_celda(banco)[("5B-OA4", 1)] == STOCK_OBJETIVO
 
 
