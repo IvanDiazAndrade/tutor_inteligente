@@ -1,9 +1,12 @@
 """Registro e ingreso (CU-1, CU-9; RF-A1–A3, RNF-S1)."""
 
+import math
 from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, HTTPException, status
+from psycopg.errors import LockNotAvailable
 from sqlalchemy import select
+from sqlalchemy.exc import OperationalError
 
 from tutor.config import get_settings
 from tutor.esquemas import (
@@ -19,11 +22,25 @@ from tutor.seguridad import SesionBD, crear_token, hashear, verificar
 router = APIRouter(prefix="/auth", tags=["autenticación"])
 
 PIN_INCORRECTO = "Ese PIN no es. Prueba otra vez."
-PIN_BLOQUEADO = "Espera un momento e intenta otra vez."
+PERFIL_OCUPADO = "Espera un momento e intenta otra vez."
 
 # Hash de relleno: si el correo no existe se verifica igual, para que el tiempo de respuesta
 # no revele qué correos están registrados.
 _HASH_RELLENO = hashear("relleno-para-igualar-tiempos")
+
+
+def _contar(cantidad: int, unidad: str) -> str:
+    return f"{cantidad} {unidad}" if cantidad == 1 else f"{cantidad} {unidad}s"
+
+
+def aviso_de_bloqueo(falta: timedelta) -> str:
+    """Cuánto falta para volver a intentar. Se redondea hacia arriba: si el niño espera lo que
+    dice el aviso, el bloqueo ya terminó."""
+    horas, minutos = divmod(math.ceil(falta.total_seconds() / 60), 60)
+    partes = [_contar(horas, "hora")] if horas else []
+    if minutos:
+        partes.append(_contar(minutos, "minuto"))
+    return f"Espera {' y '.join(partes)}, o pide ayuda a tu apoderado."
 
 
 @router.post(
@@ -50,17 +67,31 @@ def ingresar_apoderado(datos: IngresoApoderado, sesion: SesionBD) -> Token:
 @router.post("/estudiante/login", response_model=Token)
 def ingresar_estudiante(datos: IngresoEstudiante, sesion: SesionBD) -> Token:
     """Perfil + PIN (RF-A3). Tras varios PIN incorrectos el perfil se bloquea unos minutos:
-    un PIN de 4 dígitos sin bloqueo se adivina en poco tiempo (modelo_base_datos.md §1)."""
+    un PIN de 4 dígitos sin bloqueo se adivina en poco tiempo (modelo_base_datos.md §1).
+
+    La fila se reserva al leerla, para que las peticiones simultáneas no eludan la cuenta de
+    fallos. Si ya está reservada se responde 423 sin esperar: una fila de espera dejaría que un
+    ataque ocupe todas las conexiones a la base."""
     ajustes = get_settings()
     ahora = datetime.now(UTC)
-    estudiante = sesion.get(Estudiante, datos.estudiante_id)
+    try:
+        # key_share: no choca con guardar un intento, que solo apunta a esta fila.
+        estudiante = sesion.get(
+            Estudiante, datos.estudiante_id, with_for_update={"nowait": True, "key_share": True}
+        )
+    except OperationalError as error:
+        if not isinstance(error.orig, LockNotAvailable):
+            raise
+        raise HTTPException(status.HTTP_423_LOCKED, PERFIL_OCUPADO) from error
     if estudiante is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, PIN_INCORRECTO)
     if estudiante.bloqueado_hasta and estudiante.bloqueado_hasta > ahora:
-        raise HTTPException(status.HTTP_423_LOCKED, PIN_BLOQUEADO)
+        falta = estudiante.bloqueado_hasta - ahora
+        raise HTTPException(status.HTTP_423_LOCKED, aviso_de_bloqueo(falta))
 
     if verificar(datos.pin, estudiante.pin_hash):
         estudiante.pin_fallos = 0
+        estudiante.pin_bloqueos = 0
         estudiante.bloqueado_hasta = None
         sesion.commit()
         return Token(token=crear_token(estudiante.id, "estudiante"), rol="estudiante")
@@ -68,8 +99,11 @@ def ingresar_estudiante(datos: IngresoEstudiante, sesion: SesionBD) -> Token:
     estudiante.pin_fallos += 1
     if estudiante.pin_fallos >= ajustes.pin_max_fallos:
         estudiante.pin_fallos = 0
-        estudiante.bloqueado_hasta = ahora + timedelta(minutes=ajustes.pin_minutos_bloqueo)
+        duplicaciones = min(estudiante.pin_bloqueos, ajustes.pin_max_duplicaciones)
+        duracion = timedelta(minutes=ajustes.pin_minutos_bloqueo * 2**duplicaciones)
+        estudiante.bloqueado_hasta = ahora + duracion
+        estudiante.pin_bloqueos += 1
         sesion.commit()
-        raise HTTPException(status.HTTP_423_LOCKED, PIN_BLOQUEADO)
+        raise HTTPException(status.HTTP_423_LOCKED, aviso_de_bloqueo(duracion))
     sesion.commit()
     raise HTTPException(status.HTTP_401_UNAUTHORIZED, PIN_INCORRECTO)

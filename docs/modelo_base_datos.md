@@ -50,6 +50,7 @@ erDiagram
         smallint curso
         text pin_hash
         smallint pin_fallos
+        smallint pin_bloqueos
         timestamptz bloqueado_hasta
         int puntaje_total
     }
@@ -170,6 +171,7 @@ CREATE TABLE estudiante (
     curso            smallint NOT NULL CHECK (curso BETWEEN 4 AND 6),
     pin_hash         text NOT NULL,
     pin_fallos       smallint NOT NULL DEFAULT 0,
+    pin_bloqueos     smallint NOT NULL DEFAULT 0,   -- bloqueos seguidos; cada uno dura el doble
     bloqueado_hasta  timestamptz,
     puntaje_total    integer NOT NULL DEFAULT 0 CHECK (puntaje_total >= 0),
     creado_en        timestamptz NOT NULL DEFAULT now()
@@ -388,4 +390,5 @@ Las garantiza la capa de servicios y se prueban en la tarea 52:
 - **Marca "para repasar":** `modelo_estudiante.md` §5 dice que se limpia tras ≥ 3 intentos nuevos, pero §8 dice que se deriva por consulta, y la consulta la limpia con el primer intento. Se adopta la derivación (sin columna extra); si el equipo prefiere exigir 3 intentos, basta con un contador `intentos_desde_repaso` en `dominio_oa`.
 - **Varios estudiantes por apoderado** (RF-A1, actualización 23-nov-2026): hasta 3, cada uno con su PIN. La migración `c5e2a9d47b18` quitó el `UNIQUE` de `estudiante.apoderado_id` y dejó el índice `ix_estudiante_apoderado_id`; el máximo lo controla la API (`Settings.max_estudiantes`).
 - **Reintentos seguros** (12-dic-2026): la migración `d7f3b8e15a60` agregó `respuesta_guardada` (ejercicio servido, operación, clave y respuesta). Si la app reintenta con la misma `Idempotency-Key`, recibe lo ya respondido sin contar otro intento ni otra pista. Se borra en cascada con el ejercicio servido y, por lo tanto, con el perfil.
+- **Bloqueo del PIN** (12-dic-2026): la migración `e8a4c9f26b71` agregó `estudiante.pin_bloqueos`. El primer bloqueo dura 5 minutos y cada bloqueo seguido, el doble, hasta 5 h 20 min. Un ingreso correcto o un PIN nuevo lo vuelven a 0.
 - **Retención de `evento_filtro.texto_bloqueado`:** es útil para analizar los fallos de la prueba adversarial. Si en el futuro se opera con usuarios reales, conviene fijar un plazo de borrado.

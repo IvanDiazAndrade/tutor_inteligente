@@ -29,7 +29,8 @@ class Settings(BaseSettings):
     jwt_minutos_estudiante: int = 8 * 60
     # PIN del estudiante: bloqueo temporal tras varios fallos (diagramas_secuencia.md §2).
     pin_max_fallos: int = 5
-    pin_minutos_bloqueo: int = 5
+    pin_minutos_bloqueo: int = 5  # el primero; cada bloqueo seguido dura el doble
+    pin_max_duplicaciones: int = 6  # tope: 5 min · 2^6 = 5 h 20 min
     # Estudiantes por cuenta (RF-A1, actualización 23-nov-2026: antes uno solo).
     max_estudiantes: int = 3
     # Motor adaptativo (modelo_estudiante.md §1-4). En configuración y no en código: se

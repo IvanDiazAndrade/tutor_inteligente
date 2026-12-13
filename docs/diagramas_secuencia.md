@@ -45,16 +45,18 @@ sequenceDiagram
 
     E->>App: elige su perfil e ingresa el PIN
     App->>API: POST /auth/estudiante/login {estudianteId, pin}
-    API->>DB: SELECT estudiante
+    API->>DB: SELECT estudiante FOR NO KEY UPDATE NOWAIT
     alt bloqueado_hasta > ahora
+        API-->>App: 423 "Espera N minutos, o pide ayuda a tu apoderado"
+    else fila ocupada por otro ingreso
         API-->>App: 423 "Espera un momento e intenta otra vez"
     else PIN correcto (bcrypt)
-        API->>DB: UPDATE pin_fallos = 0
+        API->>DB: UPDATE pin_fallos = 0, pin_bloqueos = 0
         API-->>App: JWT {rol: estudiante, sub: id, exp}
         App->>App: guarda el JWT en expo-secure-store
     else PIN incorrecto
-        API->>DB: UPDATE pin_fallos + 1 (≥ 5 → bloqueado_hasta = ahora + 5 min)
-        API-->>App: 401
+        API->>DB: UPDATE pin_fallos + 1 (≥ 5 → bloqueado_hasta = ahora + 5 min · 2^pin_bloqueos)
+        API-->>App: 401 (423 si quedó bloqueado)
     end
 ```
 

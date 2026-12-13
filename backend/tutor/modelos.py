@@ -69,6 +69,8 @@ class Estudiante(Base):
     curso: Mapped[int] = mapped_column(SmallInteger)
     pin_hash: Mapped[str] = mapped_column(Text)
     pin_fallos: Mapped[int] = mapped_column(SmallInteger, server_default=text("0"))
+    # Bloqueos seguidos: cada uno dura el doble que el anterior.
+    pin_bloqueos: Mapped[int] = mapped_column(SmallInteger, server_default=text("0"))
     bloqueado_hasta: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     puntaje_total: Mapped[int] = mapped_column(Integer, server_default=text("0"))
     creado_en: Mapped[datetime] = mapped_column(DateTime(timezone=True), **AHORA)

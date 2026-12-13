@@ -51,6 +51,10 @@ export interface paths {
      * Ingresar Estudiante
      * @description Perfil + PIN (RF-A3). Tras varios PIN incorrectos el perfil se bloquea unos minutos:
      *     un PIN de 4 dígitos sin bloqueo se adivina en poco tiempo (modelo_base_datos.md §1).
+     *
+     *     La fila se reserva al leerla, para que las peticiones simultáneas no eludan la cuenta de
+     *     fallos. Si ya está reservada se responde 423 sin esperar: una fila de espera dejaría que un
+     *     ataque ocupe todas las conexiones a la base.
      */
     post: operations['ingresar_estudiante_auth_estudiante_login_post'];
     delete?: never;

@@ -12,6 +12,7 @@ from tutor.llm.adaptador import AdaptadorLLM, PasosNarrados, get_adaptador
 from tutor.llm.proveedores import ProveedorSimulado
 from tutor.main import app
 from tutor.modelos import (
+    Apoderado,
     DominioOA,
     Ejercicio,
     EjercicioServido,
@@ -20,7 +21,9 @@ from tutor.modelos import (
     LlamadaLLM,
     Sesion,
 )
-from tutor.seguridad import crear_token
+from tutor.rutas import apoderado as rutas_apoderado
+from tutor.rutas import auth
+from tutor.seguridad import crear_token, hashear, verificar
 
 PETICIONES = 10
 
@@ -164,3 +167,96 @@ def test_tres_pistas_simultaneas_son_tres_pistas_distintas(practica):
     assert {r.json()["numero"] for r in respuestas} == {1, 2, 3}
     with practica.fabrica() as bd:
         assert bd.get(EjercicioServido, practica.servido_id).pistas_usadas == 3
+
+
+# PIN ----------------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def perfil(api_real):
+    """(cliente, fábrica, id) de un estudiante cuyo PIN es 1234."""
+    cliente, fabrica = api_real
+    with fabrica() as bd:
+        estudiante = Estudiante(
+            apoderado=Apoderado(email="pin@ejemplo.cl", password_hash="x"),
+            alias="Vale",
+            curso=5,
+            pin_hash=hashear("1234"),
+        )
+        bd.add(estudiante)
+        bd.commit()
+        return cliente, fabrica, estudiante.id
+
+
+def _entrar(cliente, estudiante_id, pin: str):
+    cuerpo = {"estudianteId": str(estudiante_id), "pin": pin}
+    return cliente.post("/auth/estudiante/login", json=cuerpo)
+
+
+def test_las_peticiones_simultaneas_no_eluden_el_bloqueo_del_pin(perfil, monkeypatch):
+    """Cada ráfaga evalúa pocos PIN, y entre todas nunca más de los 5 permitidos."""
+    cliente, fabrica, estudiante_id = perfil
+    evaluados = []
+
+    def contar(pin, hash_guardado):
+        evaluados.append(pin)
+        return verificar(pin, hash_guardado)
+
+    monkeypatch.setattr(auth, "verificar", contar)
+    estados = []
+    for _ in range(6):
+        estados += [
+            r.status_code for r in _a_la_vez(lambda: _entrar(cliente, estudiante_id, "0000"), 40)
+        ]
+
+    assert len(evaluados) == 5
+    assert estados.count(401) == 4 and estados.count(423) == len(estados) - 4
+    with fabrica() as bd:
+        assert bd.get(Estudiante, estudiante_id).bloqueado_hasta is not None
+
+
+def test_el_ingreso_no_espera_si_el_perfil_esta_ocupado(perfil):
+    """Esperar el turno dejaría que un ataque ocupe todas las conexiones a la base."""
+    cliente, fabrica, estudiante_id = perfil
+    with fabrica() as otra:
+        otra.get(Estudiante, estudiante_id, with_for_update=True)
+        with ThreadPoolExecutor(1) as hilo:
+            pedido = hilo.submit(_entrar, cliente, estudiante_id, "1234")
+            try:
+                respuesta = pedido.result(timeout=3)
+            except TimeoutError:
+                respuesta = None
+            otra.rollback()
+    assert respuesta is not None, "el ingreso se quedó esperando"
+    # No hay un bloqueo que cumplir, así que el aviso no menciona minutos.
+    assert respuesta.status_code == 423
+    assert respuesta.json()["detail"] == "Espera un momento e intenta otra vez."
+    assert _entrar(cliente, estudiante_id, "1234").status_code == 200
+
+
+def test_practicar_no_impide_ingresar(perfil):
+    """Guardar un intento reserva apenas la clave del estudiante: no debe dar un 423."""
+    cliente, fabrica, estudiante_id = perfil
+    with fabrica() as otra:
+        otra.get(Estudiante, estudiante_id, with_for_update={"read": True, "key_share": True})
+        assert _entrar(cliente, estudiante_id, "1234").status_code == 200
+
+
+def test_el_pin_nuevo_borra_un_bloqueo_que_llega_a_la_vez(perfil, monkeypatch):
+    cliente, fabrica, estudiante_id = perfil
+
+    def mientras_tanto(pin):
+        for _ in range(5):
+            _entrar(cliente, estudiante_id, "0000")
+        return hashear(pin)
+
+    monkeypatch.setattr(rutas_apoderado, "hashear", mientras_tanto)
+    with fabrica() as bd:
+        dueno = bd.get(Estudiante, estudiante_id).apoderado_id
+    respuesta = cliente.patch(
+        f"/apoderado/estudiantes/{estudiante_id}",
+        json={"alias": "Vale M", "curso": 6, "pin": "9876"},
+        headers={"Authorization": f"Bearer {crear_token(dueno, 'apoderado')}"},
+    )
+    assert respuesta.json()["alias"] == "Vale M" and respuesta.json()["curso"] == 6
+    assert _entrar(cliente, estudiante_id, "9876").status_code == 200

@@ -56,15 +56,20 @@ def editar_estudiante(
     sesion: SesionBD,
 ) -> Estudiante:
     estudiante = _suyo(apoderado, estudiante_id)
+    if cambios.pin is not None:
+        pin_hash = hashear(cambios.pin)
+        # Se vuelve a leer, ya reservado, para borrar también un bloqueo recién ocurrido. Va
+        # antes que los demás cambios porque refresh descarta lo que no se ha guardado.
+        sesion.refresh(estudiante, with_for_update={"key_share": True})
+        estudiante.pin_hash = pin_hash
+        estudiante.pin_fallos = 0
+        estudiante.pin_bloqueos = 0
+        estudiante.bloqueado_hasta = None
     if cambios.alias is not None:
         estudiante.alias = cambios.alias
     if cambios.curso is not None:
         # El historial (intentos, dominio por OA) se conserva al cambiar de curso (RF-A4).
         estudiante.curso = cambios.curso
-    if cambios.pin is not None:
-        estudiante.pin_hash = hashear(cambios.pin)
-        estudiante.pin_fallos = 0
-        estudiante.bloqueado_hasta = None
     sesion.commit()
     return estudiante
 
