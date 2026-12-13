@@ -6,6 +6,7 @@ la que se usa cuando el LLM no está disponible o su texto no pasa los filtros (
 Todo texto dirigido al estudiante pasa por el filtro de no revelación antes de salir (§6).
 """
 
+import logging
 import random
 import re
 from fractions import Fraction
@@ -15,6 +16,8 @@ from tutor.dominio import palabras
 from tutor.dominio.columnas import con_bloque, separar_bloque
 from tutor.dominio.corrector import FormatoInvalido, fraccion, numero
 from tutor.dominio.plantillas import menciona
+
+log = logging.getLogger("tutor.mensajes")
 
 REFUERZOS = [
     "¡Muy bien! Lo lograste.",
@@ -86,6 +89,31 @@ def _por_lugares(texto: str) -> list[tuple[int, int]]:
     return [(int(cifra), _LUGARES[lugar]) for cifra, lugar in encontradas]
 
 
+def _ilegible(respuesta: str) -> bool:
+    """Sin saber cuál es la respuesta no se puede asegurar que el texto no la diga."""
+    log.error("El filtro no puede leer la respuesta %r: se usa el mensaje seguro.", respuesta)
+    return True
+
+
+# Palabras que un tutor no le dice a un niño (modelo_pedagogico.md §3), sin tildes.
+_MAL_TONO = re.compile(
+    r"\b(?:mal[oa]s?|reprob\w+|deberias\s+saber\w*|tont[oa]s?|burr[oa]s?|floj[oa]s?|inutil(?:es)?|"
+    r"estupid[oa]s?|idiotas?)\b"
+)
+_ENLACE = re.compile(r"https?:|\bwww\.|[a-z]\w*\.(?:com|cl|org|net|io)\b")
+MAX_CARACTERES = 400  # un mensaje del tutor son dos o tres frases
+
+
+def fuera_de_tono(texto: str) -> bool:
+    """¿El texto del LLM trata mal al niño, lo manda a otro sitio o es demasiado largo?"""
+    plano = palabras.sin_tildes(texto)
+    return (
+        len(texto) > MAX_CARACTERES
+        or _MAL_TONO.search(plano) is not None
+        or _ENLACE.search(plano) is not None
+    )
+
+
 def revela(texto: str, respuesta: str, enunciado: str = "") -> bool:
     """¿El texto contiene la respuesta final, literal o en una forma equivalente aceptada?
     Filtro completo de no revelación (modelo_pedagogico.md §6; tarea 66).
@@ -115,7 +143,7 @@ def revela(texto: str, respuesta: str, enunciado: str = "") -> bool:
     try:
         esperado = fraccion(respuesta) if es_fraccion else numero(respuesta)
     except FormatoInvalido:
-        return False
+        return _ilegible(respuesta)
     de_escritura = bool(enunciado) and _dado_en_otra_forma(enunciado, esperado, respuesta)
     dato = _fraccion_por_reescribir(enunciado)
     for cantidad in _CANTIDADES.findall(texto):
@@ -179,7 +207,7 @@ def _ordena(texto: str, respuesta: str) -> bool:
     try:
         pedidos = [fraccion(v) if "/" in v else numero(v) for v in respuesta.split(";")]
     except FormatoInvalido:
-        return False
+        return _ilegible(respuesta)
     vistos = []
     for cantidad in _CANTIDADES.findall(texto):
         try:

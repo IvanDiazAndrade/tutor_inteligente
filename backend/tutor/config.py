@@ -53,6 +53,13 @@ class Settings(BaseSettings):
     motor_racha_subir: int = 3
     motor_descuento_pista: Decimal = Decimal("0.15")
     motor_piso_con_pistas: Decimal = Decimal("0.4")
+    # Intentos antes de mostrar "Dominado": con alfa de sondeo, dos aciertos ya dan 0,875.
+    motor_min_intentos_dominado: int = 5
+    # Sugerencias (modelo_estudiante.md §5): unidad débil bajo este índice; repasar tras estos días.
+    umbral_sugerencia: Decimal = Decimal("0.6")
+    dias_para_repasar: int = 21
+    # Sin actividad por más de este tiempo, la siguiente práctica es otra sesión.
+    sesion_minutos_inactividad: int = 30
     # Reposición automática del banco (F5): cada cuántos minutos; 0 = no se programa (en
     # desarrollo y pruebas se repone a mano). En Render: 60.
     reposicion_minutos: int = 0

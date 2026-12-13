@@ -8,8 +8,18 @@ from fractions import Fraction
 
 import pytest
 
+from tutor.dominio import aprobados
 from tutor.dominio.palabras import cantidades
-from tutor.mensajes import RESPALDO, calcula_la_respuesta, numeros_nuevos, revela, sin_revelar
+from tutor.mensajes import (
+    REFUERZOS,
+    RESPALDO,
+    calcula_la_respuesta,
+    fuera_de_tono,
+    numeros_nuevos,
+    reexplicacion_local,
+    revela,
+    sin_revelar,
+)
 
 
 @pytest.mark.parametrize(
@@ -210,3 +220,78 @@ def test_sigue_detectando_la_respuesta_aunque_use_cifras_del_ejercicio(texto, re
 )
 def test_detecta_la_respuesta_a_la_que_solo_le_falta_la_coma(texto, respuesta, esperado):
     assert calcula_la_respuesta(texto, respuesta) is esperado
+
+
+# Formas cotidianas de decir una cantidad ----------------------
+
+
+@pytest.mark.parametrize(
+    ("texto", "respuesta"),
+    [
+        ("Queda la mitad de la pizza.", "1/2"),
+        ("Es medio litro.", "1/2"),
+        ("Falta media hora.", "0,5"),
+        ("Son cinco mitades.", "5/2"),
+        ("Queda la cuarta parte.", "1/4"),
+        ("Son las tres cuartas partes.", "3/4"),
+        ("Son dos litros y medio.", "2,5"),
+        ("Son dos, y media hora más.", "2"),  # la coma separa dos cantidades
+        ("Son dos docenas.", "24"),
+        ("Es media docena.", "6"),
+        ("El resultado es las doce.", "12"),
+        ("Se reparte entre los cuatro.", "4"),
+    ],
+)
+def test_detecta_las_formas_cotidianas(texto, respuesta):
+    assert revela(texto, respuesta)
+
+
+@pytest.mark.parametrize(
+    ("texto", "respuesta"),
+    [
+        ("Mira los dos números.", "2"),
+        ("Ya usaste las tres pistas.", "3"),
+        ("Suma las dos fracciones.", "2"),
+        ("Escribe el punto en medio de los números.", "1/2"),
+        ("Se resuelve por medio de una resta.", "1/2"),
+        ("Mira la cuarta cifra.", "1/4"),
+        ("Son dos docenas.", "2"),
+    ],
+)
+def test_las_formas_cotidianas_no_bloquean_de_mas(texto, respuesta):
+    assert not revela(texto, respuesta)
+
+
+@pytest.mark.parametrize("respuesta", ["doce", "3/0", "1/2; dos"])
+def test_si_no_se_puede_leer_la_respuesta_no_se_muestra_el_texto(respuesta, caplog):
+    """Antes el filtro dejaba pasar cualquier cosa."""
+    assert revela("Cualquier ayuda.", respuesta)
+    assert respuesta in caplog.text
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "Eso está malo.",
+        "Eres muy TONTA.",
+        "Con esto quedas reprobado.",
+        "Deberías saber esto.",
+        "Ya deberias saberlo.",
+        "Qué flojo.",
+        "Mira https://ejemplo.com/ayuda",
+        "Busca en www.ejemplo.cl",
+        "Busca en ejemplo.com ahora",
+        "Piensa. " * 60,
+    ],
+)
+def test_detecta_un_texto_fuera_de_tono(texto):
+    assert fuera_de_tono(texto)
+
+
+def test_los_mensajes_del_proyecto_tienen_buen_tono():
+    textos = [*REFUERZOS, RESPALDO, reexplicacion_local(["Suma los precios."], "450")]
+    for f in aprobados.leer():
+        textos += [*f["pistas"], *(e["retroalimentacion"] for e in f["errores_comunes"])]
+        textos += f["solucion_referencia"]
+    textos += ["Anímalo a seguir.", "Un total de 3.com 2", "Suma 2.450 y 890.Luego resta."]
+    assert [t for t in textos if fuera_de_tono(t)] == []

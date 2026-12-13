@@ -13,7 +13,7 @@ se reemplaza el texto, sin leer la base: el perfil pudo borrarse mientras tanto.
 
 import logging
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select, update
@@ -71,17 +71,18 @@ def _contexto(sesion: Session, estudiante: Estudiante, ejercicio: Ejercicio) -> 
         curso=sesion.get(Unidad, ejercicio.unidad_id).curso,
         enunciado=ejercicio.enunciado,
         solucion=list(ejercicio.solucion_referencia),
-        banda=banda(dominio.indice),
+        banda=banda(dominio.indice, dominio.intentos_en_unidad),
         racha=dominio.racha_correctas,
     )
 
 
 def _filtro(sesion: Session, servido: EjercicioServido, operacion: str, rechaza):
-    """Filtro para el adaptador: lo rechazado se registra (evento_filtro) y no se muestra."""
+    """Filtro para el adaptador: lo rechazado se registra (evento_filtro) y no se muestra. El
+    tono se revisa siempre, sea cual sea la operación."""
     servido_id = servido.id
 
     def aceptable(texto: str) -> bool:
-        if rechaza(texto):
+        if rechaza(texto) or mensajes.fuera_de_tono(texto):
             sesion.add(
                 EventoFiltro(
                     ejercicio_servido_id=servido_id, operacion=operacion, texto_bloqueado=texto
@@ -123,12 +124,33 @@ def puede_usar_llm(sesion: Session, estudiante: Estudiante, adaptador: Adaptador
 # Servir (F1) -----------------------------------------------------------------------------
 
 
+def _ultima_actividad(sesion: Session, practica: Sesion) -> datetime:
+    """Lo último que hizo en la sesión: abrirla, recibir un ejercicio, terminarlo o responder."""
+    servidos = EjercicioServido.sesion_id == practica.id
+    vistos = sesion.execute(
+        select(
+            func.max(EjercicioServido.servido_en), func.max(EjercicioServido.terminado_en)
+        ).where(servidos)
+    ).one()
+    respondido = sesion.scalar(
+        select(func.max(Intento.creado_en)).join(EjercicioServido).where(servidos)
+    )
+    return max(m for m in (practica.inicio, *vistos, respondido) if m is not None)
+
+
 def _sesion_abierta(sesion: Session, estudiante: Estudiante) -> Sesion:
+    """La práctica en curso. La app no avisa cuando el niño la deja, así que tras un rato sin
+    actividad se cierra aquí, con la hora de lo último que hizo, y empieza otra."""
     abierta = sesion.scalar(
         select(Sesion)
         .where(Sesion.estudiante_id == estudiante.id, Sesion.fin.is_(None))
         .order_by(Sesion.inicio.desc())
     )
+    if abierta is not None:
+        ultima = _ultima_actividad(sesion, abierta)
+        limite = timedelta(minutes=get_settings().sesion_minutos_inactividad)
+        if datetime.now(UTC) - ultima > limite:
+            abierta.fin, abierta = ultima, None
     if abierta is None:
         abierta = Sesion(estudiante_id=estudiante.id)
         sesion.add(abierta)
@@ -321,7 +343,7 @@ def responder(
     # Motor adaptativo: índice, racha y nivel de la unidad (modelo_estudiante.md §2-3).
     dominio = _dominio(sesion, estudiante, ejercicio.unidad_id)
     racha_previa = dominio.racha_correctas
-    dominada_antes = dominio.intentos_en_unidad > 0 and banda(dominio.indice) == "Dominado"
+    dominada_antes = banda(dominio.indice, dominio.intentos_en_unidad) == "Dominado"
     estado, cambio = registrar_intento(
         EstadoMotor(
             dominio.indice,
@@ -348,7 +370,7 @@ def responder(
         practica = sesion.get(Sesion, servido.sesion_id)
         practica.puntaje_obtenido = Sesion.puntaje_obtenido + puntos
         mensaje = mensajes.refuerzo(estado.racha, cambio == "sube")
-        if not dominada_antes and banda(estado.indice) == "Dominado":
+        if not dominada_antes and banda(estado.indice, estado.intentos) == "Dominado":
             # La unidad llega a 3 estrellas: insignia (CU-5). Se avisa una vez, al ganarla.
             insignia = sesion.get(Unidad, ejercicio.unidad_id).descripcion_ciudadana
             mensaje += " ¡Ganaste la insignia de esta unidad!"

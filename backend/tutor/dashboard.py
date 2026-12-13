@@ -116,7 +116,7 @@ def _resumen(ejercicios: list[_Ejercicio], lunes: date) -> ResumenSemana:
 
 def _comentario(estado: EstadoDominio, dificultad: _Dificultad, ahora: datetime) -> str:
     """Una frase por unidad, por reglas (RF-DA5), en tono de avance (RF-DA6)."""
-    b = banda(estado.indice)
+    b = banda(estado.indice, estado.intentos)
     if b == "Dominado":
         return "Lo maneja muy bien, ya casi no necesita pistas."
     if dificultad.necesita_apoyo:
@@ -124,7 +124,8 @@ def _comentario(estado: EstadoDominio, dificultad: _Dificultad, ahora: datetime)
             return "Le está costando un poco: usa hartas pistas aquí."
         return "Le está costando un poco: practicar con calma le ayudará."
     if para_repasar(estado, ahora):
-        return "Hace más de 3 semanas que no practica este tema."
+        semanas = get_settings().dias_para_repasar // 7
+        return f"Hace más de {semanas} semanas que no practica este tema."
     if b == "Practicando":
         return "Va avanzando parejo, con práctica regular."
     return "Recién está partiendo con este tema, es normal ir lento."
@@ -172,7 +173,10 @@ def panel(sesion: Session, estudiante: Estudiante, ahora: datetime | None = None
             )
         )
     }
-    estados = {u: EstadoDominio(d.indice, d.fecha_ultimo_intento) for u, d in dominios.items()}
+    estados = {
+        u: EstadoDominio(d.indice, d.fecha_ultimo_intento, d.intentos_en_unidad)
+        for u, d in dominios.items()
+    }
 
     # Medidores: unidades iniciadas, primero las del curso actual (RF-DA2).
     iniciadas = sorted((u for u in unidades if u.id in estados), key=lambda u: (-u.curso, u.orden))
@@ -181,7 +185,7 @@ def panel(sesion: Session, estudiante: Estudiante, ahora: datetime | None = None
             unidad_id=u.id,
             descripcion=u.descripcion_ciudadana,
             indice=float(estados[u.id].indice),
-            banda=banda(estados[u.id].indice),
+            banda=banda(estados[u.id].indice, estados[u.id].intentos),
             comentario=_comentario(estados[u.id], dificultad[u.id], ahora),
             necesita_apoyo=dificultad[u.id].necesita_apoyo,
         )

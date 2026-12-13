@@ -417,3 +417,42 @@ def test_la_pista_3_de_decimal_a_fraccion_no_entrega_la_fraccion():
         e = plantilla.instanciar(3, azar)
         # Solo puede nombrar los dos denominadores posibles, nunca el numerador.
         assert set(re.findall(r"\d+", e.pistas[2])) <= {"10", "100"}, (e.enunciado, e.pistas[2])
+
+
+CANJE = "pasa a 0 y se suma 1 a la cifra de su izquierda"
+
+
+def test_el_redondeo_explica_el_canje_cuando_la_cifra_es_9():
+    """Con 9 no basta "sube en 1": el niño no sabe qué escribir."""
+    azar, canjes = random.Random(68), 0
+    for _ in range(2000):
+        e = PLANTILLAS["5B-OA1-numeros-grandes"].instanciar(2, azar)
+        x, y = map(int, re.findall(r" es (\d)", e.pistas[1]))
+        canjes += x == 9 and y >= 5
+        for texto in (e.pistas[2], e.solucion_referencia[1]):
+            assert (CANJE in texto) is (x == 9 and y >= 5), e.enunciado
+            assert "sube en 1" not in texto or CANJE not in texto
+    assert canjes > 50
+
+
+@pytest.mark.parametrize(
+    ("numero", "respuesta", "aclaracion"),
+    [
+        (199_600, "200000", "Si también es 9, repite lo mismo."),
+        (950_000, "1000000", "Como no hay otra cifra, se escribe un 1."),
+    ],
+)
+def test_el_canje_que_llega_a_otro_9_o_a_la_primera_cifra(numero, respuesta, aclaracion):
+    class Fijo:
+        valores = iter([numero, 3 if numero == 199_600 else 5])
+
+        def randint(self, *_):
+            return next(self.valores)
+
+    e = PLANTILLAS["5B-OA1-numeros-grandes"].instanciar(2, Fijo())
+    assert e.respuesta_final == respuesta
+    assert aclaracion in e.pistas[2] and aclaracion in e.solucion_referencia[1]
+
+
+def test_cambiar_las_pistas_del_redondeo_pide_aprobar_de_nuevo():
+    assert PLANTILLAS["5B-OA1-numeros-grandes"].version == 2

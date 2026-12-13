@@ -7,7 +7,7 @@ from decimal import Decimal
 import pytest
 
 from tutor.catalogo import RUTA_POR_DEFECTO, cargar_catalogo, leer_catalogo
-from tutor.modelos import Apoderado, DominioOA, Estudiante
+from tutor.modelos import Apoderado, DominioOA, Estudiante, Sesion
 from tutor.seguridad import crear_token
 
 
@@ -35,6 +35,7 @@ def _dominio(sesion, estudiante, unidad_id: str, indice: str, dias: int) -> None
             estudiante_id=estudiante.id,
             unidad_id=unidad_id,
             indice=Decimal(indice),
+            intentos_en_unidad=5,
             fecha_ultimo_intento=datetime.now(UTC) - timedelta(days=dias),
         )
     )
@@ -83,11 +84,43 @@ def test_abrir_y_cerrar_una_sesion(cliente, estudiante):
     assert cerrada.status_code == 200 and cerrada.json()["fin"] is not None
 
 
-def test_no_puede_cerrar_una_sesion_ajena(cliente, estudiante):
-    ajena = cliente.post(
-        f"/estudiante/sesiones/{uuid.uuid4()}/cierre", headers=_cabecera(estudiante)
+def _hermano(sesion, estudiante) -> Estudiante:
+    hermano = Estudiante(
+        apoderado_id=estudiante.apoderado_id, alias="Teo", curso=estudiante.curso, pin_hash="x"
     )
-    assert ajena.status_code == 404
+    sesion.add(hermano)
+    sesion.commit()
+    return hermano
+
+
+def test_no_puede_cerrar_una_sesion_ajena(cliente, sesion, estudiante):
+    """Con la sesión real de otro niño de la misma cuenta, no solo con un id inventado."""
+    ajena = Sesion(estudiante_id=_hermano(sesion, estudiante).id)
+    sesion.add(ajena)
+    sesion.commit()
+    for sesion_id in (ajena.id, uuid.uuid4()):
+        ruta = f"/estudiante/sesiones/{sesion_id}/cierre"
+        assert cliente.post(ruta, headers=_cabecera(estudiante)).status_code == 404
+    assert sesion.get(Sesion, ajena.id).fin is None
+
+
+def test_la_practica_de_un_hermano_no_cambia_mis_unidades(cliente, sesion, estudiante):
+    hermano = _hermano(sesion, estudiante)
+    antes = cliente.get("/estudiante/unidades", headers=_cabecera(estudiante)).json()
+    _dominio(sesion, hermano, "5B-OA1", "0.90", dias=2)
+    _dominio(sesion, hermano, "5B-OA7", "0.64", dias=25)
+    assert cliente.get("/estudiante/unidades", headers=_cabecera(estudiante)).json() == antes
+    assert cliente.get("/estudiante/unidades", headers=_cabecera(hermano)).json() != antes
+
+
+def test_abrir_una_unidad_sin_responder_no_da_estrellas(cliente, sesion, estudiante):
+    """Al servir se crea el dominio con índice 0,5: eso no es práctica."""
+    sesion.add(DominioOA(estudiante_id=estudiante.id, unidad_id="5B-OA1"))
+    sesion.commit()
+    unidades = cliente.get("/estudiante/unidades", headers=_cabecera(estudiante)).json()
+    abierta = next(u for u in unidades if u["id"] == "5B-OA1")
+    assert abierta["estrellas"] == 0
+    assert abierta["etiqueta"] == "nueva" and abierta["sugerida"]
 
 
 def test_perfil_con_alias_curso_y_puntos(cliente, estudiante):

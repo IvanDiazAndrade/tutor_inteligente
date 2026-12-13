@@ -10,6 +10,7 @@ no se almacenan); solo el puntaje acumulado se guarda, en `estudiante.puntaje_to
 """
 
 from datetime import UTC, datetime, timedelta
+from decimal import ROUND_HALF_UP, Decimal
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -17,18 +18,18 @@ from sqlalchemy.orm import Session
 from tutor.config import get_settings
 from tutor.esquemas import LogroUnidad, ProgresoEstudiante
 from tutor.modelos import DominioOA, Estudiante, Intento, Unidad
+from tutor.motor import ponderar
 from tutor.progreso import EstadoDominio, estrellas
 
 PUNTOS_POR_NIVEL = 10
-DESCUENTO_POR_PISTA = 0.15
-PISO = 0.4
 
 
 def puntos_por(nivel: int, pistas: int) -> int:
     """RF-G1: 10 por nivel de dificultad, con el mismo descuento por pista que el índice de
-    dominio (−15 % por pista, piso 40 %): resolver con ayuda también suma (RF-P5).
-    Nivel 1 sin pistas = 10; nivel 3 con 2 pistas = 21. Fórmula por ratificar con el equipo."""
-    return round(PUNTOS_POR_NIVEL * nivel * max(PISO, 1 - DESCUENTO_POR_PISTA * pistas))
+    dominio (motor.ponderar: −15 % por pista, piso 40 %): resolver con ayuda también suma (RF-P5).
+    Los medios puntos van hacia arriba. Nivel 1 sin pistas = 10; nivel 1 con una pista = 9."""
+    puntos = PUNTOS_POR_NIVEL * nivel * ponderar(True, pistas)
+    return int(puntos.quantize(Decimal(1), ROUND_HALF_UP))
 
 
 def mensaje(puntos_semana: int, mejor_semana_anterior: int, insignias: int) -> str:
@@ -84,7 +85,7 @@ def progreso(
     ).all()
     unidades = []
     for u, d in filas:
-        n = estrellas(EstadoDominio(d.indice, d.fecha_ultimo_intento))
+        n = estrellas(EstadoDominio(d.indice, d.fecha_ultimo_intento, d.intentos_en_unidad))
         unidades.append(
             LogroUnidad(
                 id=u.id,

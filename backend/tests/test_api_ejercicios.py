@@ -15,6 +15,7 @@ from tutor.modelos import (
     EjercicioServido,
     Estudiante,
     Intento,
+    Sesion,
     Unidad,
 )
 from tutor.seguridad import crear_token
@@ -341,3 +342,59 @@ def test_unidad_sin_ejercicios_en_ningun_nivel(cliente, cabecera, sesion):
     respuesta = cliente.post(f"/estudiante/unidades/{UNIDAD}/ejercicio", headers=cabecera)
     assert respuesta.status_code == 404
     assert respuesta.json()["detail"] == "Todavía no hay ejercicios para esta unidad."
+
+
+# Registro del intento y sesiones de práctica ----------------------------------------------
+
+
+def test_responder_guarda_todo_el_intento(cliente, cabecera, sesion, estudiante):
+    servido = _servir(cliente, cabecera)
+    cliente.post(f"/estudiante/servidos/{servido['servidoId']}/pistas", headers=cabecera)
+    correcta = _ejercicio(sesion, servido["servidoId"]).respuesta_final
+    respuesta = _responder(cliente, cabecera, servido["servidoId"], correcta).json()
+    assert respuesta["puntos"] == 17
+
+    [i] = sesion.query(Intento).all()
+    assert (str(i.ejercicio_servido_id), i.estudiante_id) == (servido["servidoId"], estudiante.id)
+    assert (i.respuesta, i.es_correcta, i.patron_error) == (correcta, True, None)
+    assert (i.pistas_usadas, i.tiempo_segundos, i.puntos) == (1, 20, 17)
+    dominio = sesion.get(DominioOA, (estudiante.id, UNIDAD))
+    assert (dominio.indice, dominio.racha_correctas) == (Decimal("0.675"), 1)
+    assert dominio.fecha_ultimo_intento is not None
+    assert sesion.query(Sesion).one().puntaje_obtenido == 17
+
+
+def _retroceder(sesion, minutos: int) -> None:
+    """Como si todo lo anterior hubiera pasado hace `minutos`."""
+    delta = timedelta(minutes=minutos)
+    for s in sesion.query(Sesion):
+        s.inicio -= delta
+    for s in sesion.query(EjercicioServido):
+        s.servido_en -= delta
+        s.terminado_en = s.terminado_en and s.terminado_en - delta
+    for i in sesion.query(Intento):
+        i.creado_en -= delta
+    sesion.commit()
+
+
+def test_la_sesion_sigue_abierta_mientras_practica(cliente, cabecera, sesion):
+    _servir(cliente, cabecera)
+    _retroceder(sesion, 29)
+    _servir(cliente, cabecera)
+    _retroceder(sesion, 29)  # la sesión partió hace 58 minutos, pero nunca paró
+    _servir(cliente, cabecera)
+    assert sesion.query(Sesion).one().fin is None
+
+
+def test_tras_media_hora_sin_practicar_empieza_otra_sesion(cliente, cabecera, sesion):
+    servido = _servir(cliente, cabecera)
+    _retroceder(sesion, 10)
+    _responder(cliente, cabecera, servido["servidoId"], "0")
+    _retroceder(sesion, 31)
+    ultima_respuesta = sesion.query(Intento).one().creado_en
+
+    _servir(cliente, cabecera)
+
+    primera, segunda = sesion.query(Sesion).order_by(Sesion.inicio).all()
+    assert primera.fin == ultima_respuesta  # no incluye la media hora sin hacer nada
+    assert segunda.fin is None

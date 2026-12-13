@@ -22,7 +22,7 @@ Todas las rutas van sobre HTTPS con el JWT en la cabecera `Authorization` (salvo
 | `GET /estudiante/perfil` | estudiante | CU-6 | alias, curso y puntos |
 | `GET /estudiante/unidades` | estudiante | CU-2 | unidades visibles con estrellas + unidad sugerida + `conEjercicios` (si ya hay ejercicios activos para practicarla) |
 | `GET /estudiante/lecciones` | estudiante | CU-15 | lecciones de las unidades visibles, con sus partes (RF-D9) |
-| `POST /estudiante/sesiones` · `POST /estudiante/sesiones/{id}/cierre` | estudiante | — | abre y cierra la sesión |
+| `POST /estudiante/sesiones` · `POST /estudiante/sesiones/{id}/cierre` | estudiante | — | abre y cierra la sesión. La app no las usa: la API abre una al pedir el primer ejercicio y la cierra tras 30 minutos sin actividad |
 | `POST /estudiante/unidades/{unidad}/ejercicio` | estudiante | F1 | `EjercicioParaEstudiante` + id del ejercicio servido |
 | `POST /estudiante/servidos/{id}/respuestas` | estudiante | F2 | `RespuestaTutor` |
 | `POST /estudiante/servidos/{id}/pistas` | estudiante | F3 | `RespuestaTutor` |

@@ -76,7 +76,7 @@
 | RF-E1 | El sistema registrará cada intento con: ejercicio, OA, dificultad, respuesta emitida, correcto/incorrecto, nº de pistas usadas, tiempo empleado y fecha/hora. | M | CU-3 |
 | RF-E2 | El sistema mantendrá por estudiante un **índice de dominio por OA** (valor 0–1 actualizado con los últimos intentos, p. ej. media móvil ponderada por dificultad). Se adopta deliberadamente un modelo simple e interpretable (Self 1990/1999 vía Bull & Kay 2016) en lugar de knowledge tracing profundo, por ausencia de datos históricos de entrenamiento (cold start) y por la necesidad de que el apoderado entienda el indicador. | M | CU-12 |
 | RF-E3 | El sistema adaptará la dificultad del siguiente ejercicio según el índice de dominio del OA activo: subirá tras rachas de aciertos, bajará tras errores repetidos, dentro de 3 niveles de dificultad por unidad. | M | CU-12 |
-| RF-E4 | Al iniciar una unidad sin historial, el sistema partirá en dificultad baja y usará los primeros ejercicios como diagnóstico rápido para calibrar el índice de dominio inicial. | S | CU-12 |
+| RF-E4 | Al iniciar una unidad sin historial, el sistema partirá en dificultad media (nivel 2) y usará los primeros ejercicios como diagnóstico rápido para calibrar el índice de dominio inicial. | S | CU-12 |
 | RF-E5 | El estudiante podrá consultar su propio progreso en formato apropiado a su edad (medidores de habilidad simples por unidad — skill meters, la representación OLM con mejor evidencia según Bull & Kay). | S | CU-6 |
 
 ### 3.5 Gamificación (RF-G)

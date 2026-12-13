@@ -7,8 +7,9 @@ import pytest
 
 from tests.conftest import UNIDAD
 from tests.test_api_ejercicios import _ejercicio, _responder, _servir
-from tutor.gamificacion import mensaje, puntos_por
-from tutor.modelos import DominioOA, Intento
+from tutor.gamificacion import mensaje, progreso, puntos_por
+from tutor.modelos import DominioOA, Estudiante, Intento
+from tutor.seguridad import crear_token
 
 
 def _resolver(cliente, cabecera, sesion):
@@ -19,7 +20,18 @@ def _resolver(cliente, cabecera, sesion):
 
 @pytest.mark.parametrize(
     ("nivel", "pistas", "puntos"),
-    [(1, 0, 10), (2, 0, 20), (3, 0, 30), (2, 1, 17), (3, 2, 21), (3, 3, 16), (1, 3, 6)],
+    [
+        (1, 0, 10),
+        (2, 0, 20),
+        (3, 0, 30),
+        (2, 1, 17),
+        (3, 2, 21),
+        # Los medios puntos van hacia arriba: 8,5 · 25,5 · 5,5 · 16,5.
+        (1, 1, 9),
+        (3, 1, 26),
+        (1, 3, 6),
+        (3, 3, 17),
+    ],  # fmt: skip
 )
 def test_puntos_ponderados_por_nivel_con_descuento_por_pista(nivel, pistas, puntos):
     assert puntos_por(nivel, pistas) == puntos
@@ -47,18 +59,18 @@ def test_el_mensaje_compara_solo_contigo_mismo(semana, marca, esperado):
 
 
 def test_progreso_sin_practica(cliente, cabecera):
-    progreso = cliente.get("/estudiante/progreso", headers=cabecera).json()
-    assert progreso["puntosTotal"] == 0 and progreso["puntosSemana"] == 0
-    assert progreso["unidades"] == [] and progreso["insignias"] == 0
+    logros = cliente.get("/estudiante/progreso", headers=cabecera).json()
+    assert logros["puntosTotal"] == 0 and logros["puntosSemana"] == 0
+    assert logros["unidades"] == [] and logros["insignias"] == 0
 
 
 def test_progreso_suma_los_puntos_de_la_semana(cliente, cabecera, sesion):
     _resolver(cliente, cabecera, sesion)
 
-    progreso = cliente.get("/estudiante/progreso", headers=cabecera).json()
-    assert progreso["puntosTotal"] == 20 and progreso["puntosSemana"] == 20
-    assert progreso["ejerciciosResueltos"] == 1
-    [unidad] = progreso["unidades"]
+    logros = cliente.get("/estudiante/progreso", headers=cabecera).json()
+    assert logros["puntosTotal"] == 20 and logros["puntosSemana"] == 20
+    assert logros["ejerciciosResueltos"] == 1
+    [unidad] = logros["unidades"]
     assert unidad["id"] == UNIDAD and unidad["estrellas"] == 2 and not unidad["insignia"]
 
 
@@ -68,9 +80,9 @@ def test_la_marca_es_la_mejor_semana_anterior(cliente, cabecera, sesion, estudia
     intento.creado_en = datetime.now(UTC) - timedelta(days=14)  # fue hace dos semanas
     sesion.commit()
 
-    progreso = cliente.get("/estudiante/progreso", headers=cabecera).json()
-    assert progreso["puntosSemana"] == 0 and progreso["mejorSemanaAnterior"] == 20
-    assert "semana nueva" in progreso["mensaje"]
+    logros = cliente.get("/estudiante/progreso", headers=cabecera).json()
+    assert logros["puntosSemana"] == 0 and logros["mejorSemanaAnterior"] == 20
+    assert "semana nueva" in logros["mensaje"]
 
 
 def test_dominar_la_unidad_entrega_la_insignia_una_sola_vez(cliente, cabecera, sesion, estudiante):
@@ -90,8 +102,42 @@ def test_dominar_la_unidad_entrega_la_insignia_una_sola_vez(cliente, cabecera, s
     assert respuesta["insignia"] == "Dividir con resto"
     assert "insignia" in respuesta["mensaje"]
 
-    progreso = cliente.get("/estudiante/progreso", headers=cabecera).json()
-    assert progreso["insignias"] == 1 and progreso["unidades"][0]["estrellas"] == 3
+    logros = cliente.get("/estudiante/progreso", headers=cabecera).json()
+    assert logros["insignias"] == 1 and logros["unidades"][0]["estrellas"] == 3
 
     # Ya dominada: la siguiente correcta no vuelve a anunciarla.
     assert _resolver(cliente, cabecera, sesion)["insignia"] is None
+
+
+def test_dos_aciertos_no_bastan_para_la_insignia(cliente, cabecera, sesion):
+    """Con α = 0,5 en los primeros intentos, dos aciertos dejan el índice en 0,875."""
+    insignias = [_resolver(cliente, cabecera, sesion)["insignia"] for _ in range(5)]
+    assert insignias == [None] * 4 + ["Dividir con resto"]
+
+    [unidad] = cliente.get("/estudiante/progreso", headers=cabecera).json()["unidades"]
+    assert unidad["estrellas"] == 3 and unidad["insignia"]
+
+
+def test_los_logros_de_un_hermano_no_son_mios(cliente, cabecera, sesion, estudiante):
+    hermano = Estudiante(apoderado_id=estudiante.apoderado_id, alias="Teo", curso=5, pin_hash="x")
+    sesion.add(hermano)
+    sesion.commit()
+    antes = cliente.get("/estudiante/progreso", headers=cabecera).json()
+    suya = {"Authorization": f"Bearer {crear_token(hermano.id, 'estudiante')}"}
+    _resolver(cliente, suya, sesion)
+
+    assert cliente.get("/estudiante/progreso", headers=cabecera).json() == antes
+    assert cliente.get("/estudiante/progreso", headers=suya).json()["ejerciciosResueltos"] == 1
+
+
+def test_un_intento_del_domingo_en_la_noche_cuenta_en_esa_semana(
+    cliente, cabecera, sesion, estudiante
+):
+    """Domingo 27-sep a las 23:00 en Chile ya es lunes en UTC."""
+    _resolver(cliente, cabecera, sesion)
+    sesion.query(Intento).one().creado_en = datetime(2026, 9, 28, 2, tzinfo=UTC)
+    sesion.commit()
+    domingo = progreso(sesion, estudiante, datetime(2026, 9, 28, 2, 30, tzinfo=UTC))
+    assert (domingo.puntos_semana, domingo.mejor_semana_anterior) == (20, 0)
+    lunes = progreso(sesion, estudiante, datetime(2026, 9, 28, 12, tzinfo=UTC))
+    assert (lunes.puntos_semana, lunes.mejor_semana_anterior) == (0, 20)

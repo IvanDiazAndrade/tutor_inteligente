@@ -1,7 +1,8 @@
 """Reglas del modelo del estudiante que se muestran al usuario (modelo_estudiante.md §5 y §6).
 
 Funciones puras, sin base de datos: banda del índice, estrellas, marca "para repasar" y
-unidad sugerida. La app las recibe ya calculadas: no las replica.
+unidad sugerida. La app las recibe ya calculadas: no las replica. Los umbrales son los mismos
+que mueven el nivel (motor.py) y viven en la configuración.
 """
 
 from collections.abc import Mapping, Sequence
@@ -10,10 +11,7 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Literal, Protocol
 
-UMBRAL_BAJO = Decimal("0.4")
-UMBRAL_ALTO = Decimal("0.8")
-UMBRAL_SUGERENCIA = Decimal("0.6")
-DIAS_PARA_REPASAR = 21
+from tutor.config import get_settings
 
 Banda = Literal["Empezando", "Practicando", "Dominado"]
 
@@ -28,12 +26,16 @@ class UnidadCatalogo(Protocol):
 class EstadoDominio:
     indice: Decimal
     fecha_ultimo_intento: datetime | None
+    intentos: int
 
 
-def banda(indice: Decimal) -> Banda:
-    if indice < UMBRAL_BAJO:
+def banda(indice: Decimal, intentos: int) -> Banda:
+    """ "Dominado" pide además un mínimo de intentos: los primeros pesan tanto que dos aciertos
+    ya pasan el umbral, y eso puede ser suerte."""
+    a = get_settings()
+    if indice < a.motor_umbral_bajar:
         return "Empezando"
-    if indice < UMBRAL_ALTO:
+    if indice < a.motor_umbral_subir or intentos < a.motor_min_intentos_dominado:
         return "Practicando"
     return "Dominado"
 
@@ -42,14 +44,21 @@ def estrellas(dominio: EstadoDominio | None) -> int:
     """0 si la unidad no se ha iniciado; luego una estrella por banda (§6)."""
     if dominio is None:
         return 0
-    return {"Empezando": 1, "Practicando": 2, "Dominado": 3}[banda(dominio.indice)]
+    return {"Empezando": 1, "Practicando": 2, "Dominado": 3}[
+        banda(dominio.indice, dominio.intentos)
+    ]
 
 
 def para_repasar(dominio: EstadoDominio | None, ahora: datetime) -> bool:
     """21 días sin intentos en una unidad con avance real (índice ≥ 0,4), §5."""
-    if dominio is None or dominio.fecha_ultimo_intento is None or dominio.indice < UMBRAL_BAJO:
+    a = get_settings()
+    if (
+        dominio is None
+        or dominio.fecha_ultimo_intento is None
+        or dominio.indice < a.motor_umbral_bajar
+    ):
         return False
-    return ahora - dominio.fecha_ultimo_intento > timedelta(days=DIAS_PARA_REPASAR)
+    return ahora - dominio.fecha_ultimo_intento > timedelta(days=a.dias_para_repasar)
 
 
 def unidad_sugerida[U: UnidadCatalogo](
@@ -61,9 +70,8 @@ def unidad_sugerida[U: UnidadCatalogo](
     if a_repasar:
         return min(a_repasar, key=lambda u: dominios[u.id].fecha_ultimo_intento)
 
-    debiles = [
-        u for u in unidades if u.id in dominios and dominios[u.id].indice < UMBRAL_SUGERENCIA
-    ]
+    umbral = get_settings().umbral_sugerencia
+    debiles = [u for u in unidades if u.id in dominios and dominios[u.id].indice < umbral]
     if debiles:
         return min(debiles, key=lambda u: dominios[u.id].indice)
 

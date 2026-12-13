@@ -380,11 +380,12 @@ WHERE estudiante_id = :estudiante
 ```sql
 SELECT unidad_id,
        CASE WHEN indice < 0.4 THEN 'Empezando'
-            WHEN indice < 0.8 THEN 'Practicando'
+            WHEN indice < 0.8 OR intentos_en_unidad < 5 THEN 'Practicando'
             ELSE 'Dominado' END                  AS banda,
        (indice >= 0.4 AND fecha_ultimo_intento < now() - interval '21 days') AS para_repasar
 FROM dominio_oa
-WHERE estudiante_id = :estudiante;
+WHERE estudiante_id = :estudiante
+  AND intentos_en_unidad > 0;  -- abrir una unidad crea la fila, pero no es práctica
 ```
 
 ## 5. Reglas de integridad que no expresa el DDL
@@ -403,5 +404,6 @@ Las garantiza la capa de servicios y se prueban en la tarea 52:
 - **Reintentos seguros** (12-dic-2026): la migración `d7f3b8e15a60` agregó `respuesta_guardada` (ejercicio servido, operación, clave y respuesta). Si la app reintenta con la misma `Idempotency-Key`, recibe lo ya respondido sin contar otro intento ni otra pista. Se borra en cascada con el ejercicio servido y, por lo tanto, con el perfil.
 - **Bloqueo del PIN** (12-dic-2026): la migración `e8a4c9f26b71` agregó `estudiante.pin_bloqueos`. El primer bloqueo dura 5 minutos y cada bloqueo seguido, el doble, hasta 5 h 20 min. Un ingreso correcto o un PIN nuevo lo vuelven a 0.
 - **Versión de los tokens** (13-dic-2026): la migración `f1b6d3a8c204` agregó `token_version` a `apoderado` y `estudiante`. Cambiar el PIN o la contraseña la sube, y los tokens emitidos antes dejan de servir.
+- **Cierre de sesiones** (13-dic-2026): la app no avisa cuando el niño deja de practicar. Al pedir un ejercicio tras más de 30 minutos sin actividad, la API cierra la sesión con la hora de lo último que hizo y abre otra (`Settings.sesion_minutos_inactividad`). Sin cambios en las tablas.
 - **Pasadas de reposición** (13-dic-2026): la migración `a9d2c7e41f58` agregó `pasada_reposicion` (inicio, fin, paramétricos, verbales, descartados y error). Una fila por pasada, también si falla; sin `fin`, el proceso se cortó. `GET /salud` informa la última que terminó bien.
 - **Retención de `evento_filtro.texto_bloqueado`:** es útil para analizar los fallos de la prueba adversarial. Si en el futuro se opera con usuarios reales, conviene fijar un plazo de borrado.

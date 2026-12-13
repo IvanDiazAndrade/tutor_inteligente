@@ -200,6 +200,55 @@ def test_pista_en_columnas_el_llm_solo_reformula_la_frase(cliente, cabecera, ses
     assert "1 2 5" not in proveedor.solicitudes[0].entrada
 
 
+def test_una_pista_que_dice_la_respuesta_se_bloquea_aunque_el_numero_este_en_el_enunciado(
+    cliente, cabecera, sesion, con_llm
+):
+    servido = _servir(cliente, cabecera)
+    ejercicio = _ejercicio(sesion, servido["servidoId"])
+    ejercicio.enunciado = "Tenía 12 lápices y regaló 6. ¿Cuántos le quedan?"
+    ejercicio.respuesta_final = "6"
+    ejercicio.pistas = ["Piensa en una resta.", "Al total réstale lo que regaló.", "Cuenta."]
+    sesion.commit()
+    con_llm("Le quedan 6.")  # no es un número nuevo: solo lo detiene el filtro de respuesta
+
+    ruta = f"/estudiante/servidos/{servido['servidoId']}/pistas"
+    mensaje = cliente.post(ruta, headers=cabecera).json()["mensaje"]
+
+    assert mensaje == "Pista 1: Piensa en una resta."
+    assert sesion.query(EventoFiltro).one().texto_bloqueado == "Le quedan 6."
+
+
+@pytest.mark.parametrize("accion", ["respuestas", "pistas", "no-entiendo"])
+def test_un_texto_fuera_de_tono_nunca_llega_al_nino(cliente, cabecera, sesion, con_llm, accion):
+    con_llm("Eso está malo, deberías saber dividir.")
+    servido_id = _servir(cliente, cabecera)["servidoId"]
+    if accion == "respuestas":
+        incorrecta = _incorrecta(sesion, servido_id)
+        respuesta = _responder(cliente, cabecera, servido_id, incorrecta)
+    else:
+        respuesta = cliente.post(f"/estudiante/servidos/{servido_id}/{accion}", headers=cabecera)
+    assert respuesta.status_code == 200 and "malo" not in respuesta.json()["mensaje"]
+    assert "malo" in sesion.query(EventoFiltro).one().texto_bloqueado
+
+
+@pytest.mark.parametrize("agregado", ["Da 98765.", "Esto está malo."])
+def test_una_narracion_con_un_numero_inventado_o_mal_tono_usa_los_pasos_del_banco(
+    cliente, cabecera, sesion, con_llm, agregado
+):
+    servido_id = _servir(cliente, cabecera)["servidoId"]
+    original = _ejercicio(sesion, servido_id)
+    incorrecta = _incorrecta(sesion, servido_id)
+    for _ in range(3):
+        _responder(cliente, cabecera, servido_id, incorrecta)
+    pasos = list(original.solucion_referencia)
+    con_llm(PasosNarrados(pasos=[*pasos[:-1], f"{pasos[-1]} {agregado}"]))
+
+    guiada = cliente.post(f"/estudiante/servidos/{servido_id}/resolver-juntos", headers=cabecera)
+
+    assert guiada.json()["pasos"] == pasos
+    assert sesion.query(EventoFiltro).one().operacion == "narrarExplicacionGuiada"
+
+
 def test_no_entiendo_pide_una_explicacion_mas_simple(cliente, cabecera, sesion, con_llm):
     proveedor = con_llm("Imagina que repartes dulces entre amigos, {nombre}.")
     servido = _servir(cliente, cabecera)
