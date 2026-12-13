@@ -3,15 +3,18 @@
 descarte, o None si pasa.
 
 Capa 1 (aritmética exacta): cada operación escrita en la solución se recalcula con fracciones
-exactas; los números que usa tienen que salir del enunciado o de un paso anterior, y el
-resultado tiene que ser la respuesta final. Nada de floats: 0,1 + 0,2 da exactamente 0,3.
+exactas; los números que usa tienen que salir del enunciado (enteros o separados en partes) o de
+un paso anterior, y el resultado tiene que ser la respuesta final. Nada de floats: 0,1 + 0,2 da
+exactamente 0,3.
 Capa 2 (curricular y de forma): largo del enunciado, pregunta explícita, montos en pesos dentro
 del rango del OA, pistas y retroalimentaciones que no revelan la respuesta, errores comunes
 legibles y distintos de la respuesta.
 """
 
 import re
+from collections import defaultdict
 from fractions import Fraction
+from itertools import combinations
 from typing import Any, Protocol
 
 from tutor.dominio.corrector import FormatoInvalido, fraccion, numero
@@ -25,8 +28,18 @@ OPERADORES = "+-×:"
 _PIEZA = re.compile(rf"(?<![\d,./])(?>{NUMERO})(?![\d/]|[.,]\d)|\S")
 _ETIQUETA = re.compile(r"\bpaso\s+\d+\s*[:)-]", re.IGNORECASE)
 _NUMERO = re.compile(rf"(?<![\d,./]){NUMERO}(?![\d/])")
+_NATURAL = r"(?:\d{1,3}(?:\.\d{3})+|\d+)"
+# "150 : 8 = 18 y sobran 6", "= 18, resto 6", "= 18 furgones llenos con un resto de 6".
+_CON_RESTO = re.compile(
+    rf"(?<![\d,./])({_NATURAL})\s*:\s*({_NATURAL})\s*=\s*({_NATURAL})(?![\d/]|[.,]\d)"
+    r"[\s,;(]+(?:[a-záéíóúñ]+[\s,;(]+){0,5}?(?:sobran?|resto)"
+    rf"\s*(?:es|de|:|=)?\s*({_NATURAL})(?![\d/]|[.,]\d)",
+    re.IGNORECASE,
+)
+_MIXTO = re.compile(r"(?<![\d,./])(\d+)\s(\d+/[1-9]\d*)(?![\d/])")
 # Números chicos que una solución puede usar sin que estén escritos ("la mitad" es : 2).
 CONSTANTES = {Fraction(n) for n in range(13)} | {Fraction(10**k) for k in range(1, 4)}
+MAX_PARTES = 8  # en que se separa un número; con más no es eso, y probarlas todas tardaría
 MONEDA_EXTRANJERA = re.compile(r"d[óo]lar|euro|€|US\$|USD", re.IGNORECASE)
 
 
@@ -173,12 +186,61 @@ def _lineas(texto: str) -> list[list[Lado | str | None]]:
     return [_elementos(re.sub(r"^\s*-\s", "", linea)) for linea in normalizar(texto).splitlines()]
 
 
-def operaciones(texto: str) -> list[tuple[str, Fraction, Fraction, list[Fraction]]]:
+Operacion = tuple[str, Fraction, Fraction, list[Fraction]]
+
+
+def _viene_de_otra_cuenta(texto: str, i: int) -> bool:
+    """¿Lo que empieza en i es la continuación de "3 + ..."? Con o sin espacios, pero sin confundir
+    el signo con una viñeta ("- 150 : 8") ni con puntuación ("Dividimos: 150 : 8")."""
+    linea = texto[:i].rpartition("\n")[2].rstrip()
+    antes = linea[:-1].rstrip()
+    if linea.endswith(":"):
+        return _dividen(texto, texto.rindex(":", 0, i)) and (
+            antes.endswith(")") or antes[-1:].isdigit()
+        )
+    return linea.endswith(("+", "×")) or (linea.endswith("-") and antes != "")
+
+
+def _divisiones_con_resto(texto: str) -> list[str | list[Operacion]]:
+    """El texto, cortado en las divisiones con resto que trae. Cada una son dos operaciones: el
+    cociente y el resto. Leída como una igualdad cualquiera, "150 : 8 = 18 y sobran 6" parecería
+    un error, porque 150 : 8 es 18,75."""
+    partes: list[str | list[Operacion]] = []
+    desde = 0
+    for m in _CON_RESTO.finditer(texto):
+        dividendo, divisor, cociente, resto = (valor(g) for g in m.groups())
+        if divisor == 0 or dividendo == cociente * divisor:
+            continue  # es exacta: "sobran" habla de otra cosa
+        if _viene_de_otra_cuenta(texto, m.start()):
+            continue
+        escrita, usados = f"{m[1]} : {m[2]}", [dividendo, divisor]
+        partes += [
+            texto[desde : m.start()],
+            [
+                (escrita, Fraction(dividendo // divisor), cociente, usados),
+                (f"el resto de {escrita}", dividendo % divisor, resto, usados),
+            ],
+        ]
+        desde = m.end()
+    return [*partes, texto[desde:]]
+
+
+def operaciones(texto: str) -> list[Operacion]:
     """Las igualdades con alguna cuenta de un texto: (expresión, valor calculado, valor escrito,
     operandos). Las que no se pueden leer se omiten (ver pasos_sin_verificar).
 
     Una cadena como "(4 + 6) × 3 = 10 × 3 = 30" es una sola operación: la primera cuenta, que
     tiene que valer lo mismo que todo lo demás."""
+    encontradas: list[Operacion] = []
+    for parte in _divisiones_con_resto(normalizar(texto)):
+        if isinstance(parte, str):
+            encontradas += _igualdades(parte)
+        else:
+            encontradas += parte
+    return encontradas
+
+
+def _igualdades(texto: str) -> list[Operacion]:
     encontradas = []
     for elementos in _lineas(texto):
         cadena: list[Lado] = []
@@ -219,10 +281,47 @@ def pasos_sin_verificar(solucion: list[str]) -> list[int]:
         for numero_paso, paso in enumerate(solucion, 1)
         if any(
             elemento == "=" and not comprobado(elementos, i)
-            for elementos in _lineas(paso)
+            for parte in _divisiones_con_resto(normalizar(paso))
+            if isinstance(parte, str)
+            for elementos in _lineas(parte)
             for i, elemento in enumerate(elementos)
         )
     ]
+
+
+def _partes_mixtas(enunciado: str) -> set[Fraction]:
+    """El entero y la fracción de cada número mixto: "1 1/2" trae también un 1 y un 1/2."""
+    return {valor(p) for m in _MIXTO.findall(enunciado) for p in m}
+
+
+def _partes_distribuidas(solucion: list[str], numeros: set[Fraction]) -> set[Fraction]:
+    """Los números que salen de separar uno de `numeros` para multiplicarlo o dividirlo por
+    partes: 80 y 4 en "84 : 4 → 80 : 4 = 20 y 4 : 4 = 1".
+
+    Solo valen si todas las partes se multiplican (o dividen) por lo mismo y juntas dan el número.
+    Con una regla más amplia pasaría un dato inventado que después se "comprueba":
+    "1.000 − 340 = 660" y "340 + 660 = 1.000"."""
+    grupos: dict[tuple[str, Fraction], set[Fraction]] = defaultdict(set)
+    for paso in solucion:
+        for elementos in _lineas(normalizar(paso)):
+            for elemento in elementos:
+                if not isinstance(elemento, tuple):
+                    continue
+                fichas = elemento[0]
+                for a, signo, b in zip(fichas, fichas[1:], fichas[2:], strict=False):
+                    if signo in "×:" and a[0].isdigit() and b[0].isdigit():
+                        grupos[signo, valor(b)].add(valor(a))
+                        if signo == "×":
+                            grupos[signo, valor(a)].add(valor(b))
+    return {
+        parte
+        for partes in grupos.values()
+        if len(partes) <= MAX_PARTES
+        for cuantas in range(2, len(partes) + 1)
+        for juntas in combinations(partes, cuantas)
+        if sum(juntas) in numeros
+        for parte in juntas
+    }
 
 
 def _escrito(v: Fraction) -> str:
@@ -240,7 +339,9 @@ def verificar_aritmetica(ej: EjercicioVerbal) -> str | None:
     pasos = [op for paso in ej.solucion_referencia for op in operaciones(paso)]
     if not pasos:
         return "la solución no tiene operaciones que se puedan verificar"
-    disponibles = valores(ej.enunciado) | CONSTANTES
+    datos = valores(ej.enunciado)
+    disponibles = datos | CONSTANTES | _partes_mixtas(ej.enunciado)
+    disponibles |= _partes_distribuidas(ej.solucion_referencia, datos)
     for expresion, calculado, escrito, operandos in pasos:
         if calculado != escrito:
             return f"paso aritmético incorrecto: {expresion} da {_escrito(calculado)}"

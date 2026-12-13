@@ -7,7 +7,7 @@ from tutor.catalogo import RUTA_POR_DEFECTO as CATALOGO
 from tutor.catalogo import cargar_catalogo, leer_catalogo
 from tutor.dominio.gold import cargar_gold, leer_gold
 from tutor.dominio.verbales import SIN_EJEMPLO, SOLO_LLM, _ejemplo_gold
-from tutor.dominio.verificacion import verificar
+from tutor.dominio.verificacion import pasos_sin_verificar, verificar, verificar_aritmetica
 from tutor.modelos import Ejercicio, Unidad
 
 
@@ -38,6 +38,14 @@ def test_los_fewshot_de_las_unidades_solo_llm_pasan_la_verificacion(sesion, cata
     g = next(g for g in leer_gold() if g.unidad_id == unidad_id and g.uso_gold == "fewshot")
     unidad = sesion.get(Unidad, unidad_id)
     assert verificar(g, unidad.curso, unidad.rango_numerico or {}) is None
+
+
+@pytest.mark.parametrize("unidad_id", ["4B-OA6", "5B-OA3", "5B-OA4", "6B-OA6"])
+def test_los_fewshot_que_separan_numeros_o_dejan_resto_pasan_la_aritmetica(unidad_id):
+    """El verificador descartaba su propio ejemplo, y con él lo que el LLM hiciera igual."""
+    g = next(g for g in leer_gold() if g.unidad_id == unidad_id and g.uso_gold == "fewshot")
+    assert verificar_aritmetica(g) is None
+    assert pasos_sin_verificar(g.solucion_referencia) == []
 
 
 def test_sin_revisar_no_se_carga_nada(sesion, catalogo):
