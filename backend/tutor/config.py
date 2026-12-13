@@ -41,11 +41,11 @@ class Settings(BaseSettings):
     # Cabecera en que el proxy informa la dirección del cliente ("" = no hay proxy). En Render:
     # CF-Connecting-IP.
     ip_cabecera: str = ""
-    # Estudiantes por cuenta (RF-A1, actualización 23-nov-2026: antes uno solo).
+    # Estudiantes por cuenta (RF-A1): hermanos que comparten el teléfono.
     max_estudiantes: int = 3
     # Motor adaptativo (modelo_estudiante.md §1-4). En configuración y no en código: se
     # calibran en TT2 con datos sintéticos (§9).
-    motor_alfa: Decimal = Decimal("0.2")  # era 0,3; calibrado el 10-dic-2026 (§9)
+    motor_alfa: Decimal = Decimal("0.2")  # con 0,3 el nivel cambiaba demasiado (§9)
     motor_alfa_sondeo: Decimal = Decimal("0.5")
     motor_intentos_sondeo: int = 3
     motor_umbral_subir: Decimal = Decimal("0.8")
@@ -76,7 +76,7 @@ class Settings(BaseSettings):
     @classmethod
     def _sin_espacios(cls, clave: SecretStr) -> SecretStr:
         """Un espacio o salto de línea al pegarla en Render hace fallar todas las llamadas con
-        un "Connection error" que no dice la causa (10-dic-2026)."""
+        un "Connection error" que no dice la causa."""
         return SecretStr(clave.get_secret_value().strip())
 
     # Fijar aquí el snapshot exacto al configurar la cuenta (estrategia_llm.md §2).
@@ -90,7 +90,7 @@ class Settings(BaseSettings):
     llm_fallos_para_corte: int = 5  # circuit breaker: fallos seguidos antes de cortar
     llm_segundos_de_corte: int = 60
     # Pipeline de generación de ejercicios (corre fuera de línea, nadie espera la respuesta):
-    # razona antes de responder, lo que en la prueba del 08-dic-2026 eliminó los errores de
+    # razona antes de responder, lo que en las pruebas eliminó los errores de
     # cálculo de gpt-5.4-nano. "" para no razonar.
     llm_razonamiento_fuera_de_linea: str = "low"
     llm_timeout_fuera_de_linea: float = 90.0

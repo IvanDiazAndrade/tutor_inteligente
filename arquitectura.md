@@ -1,7 +1,7 @@
 # Arquitectura General del Sistema (Fase II, tarea 21)
 
 **Proyecto:** Tutor inteligente basado en IA para el aprendizaje de matemáticas — eje de Números, 4°–6° básico.
-**Documento:** Diseño de arquitectura general, derivado de la especificación de requerimientos (`requisitos.md`, 33 RF + 20 RNF). Preliminar: los diagramas UML detallados corresponden a la Fase III (tareas 37–41); aquí se fijan la estructura, los componentes y las decisiones que esos diagramas deberán respetar.
+**Documento:** Diseño de arquitectura general, derivado de la especificación de requerimientos (`requisitos.md`, 38 RF + 24 RNF). Preliminar: los diagramas UML detallados corresponden a la Fase III (tareas 37–41); aquí se fijan la estructura, los componentes y las decisiones que esos diagramas deberán respetar.
 
 ---
 

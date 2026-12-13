@@ -1,14 +1,13 @@
-{#- version: retro-v4 · origen: modelo_pedagogico.md §4.2 y estrategia_llm.md §3 (borrador, 30-sep-2026;
-    se calibra en la tarea 58). Uso: generarRetroalimentacion, temperatura 0,4, máximo 2 frases.
+{#- version: retro-v4 · origen: modelo_pedagogico.md §4.2 y estrategia_llm.md §3 (borrador; se
+    calibra en la tarea 58). Uso: generarRetroalimentacion, temperatura 0,4, máximo 2 frases.
     Solo recibe contenido matemático: nunca el alias ni identificadores (estrategia_llm.md §4).
-    v2 (2-nov-2026): señala solo dónde revisar, sin describir los pasos siguientes ni hacer
-    cálculos por el estudiante; límite de 2 frases repetido aquí (en v1 llegó a 5).
-    v3 (12-dic-2026, prueba con 10 errores reales): largo por frase y una sola idea (2 de 10
-    pasaban de 2 frases y uno se cortó); el ejemplo cotidiano va solo si calza, porque
-    inventaba comparaciones confusas; se le habla de tú (decía "es probable que haya
-    olvidado").
-    v4 (mismo día): recibe también el consejo del banco. Solo con la causa, una vez la tomó
-    como instrucción y aconsejó restar "la mayor menos la menor". -#}
+    v2: señala solo dónde revisar, sin describir los pasos siguientes ni hacer cálculos por el
+    estudiante; límite de 2 frases repetido aquí (en v1 llegó a 5).
+    v3 (prueba con 10 errores reales): largo por frase y una sola idea (2 de 10 pasaban de 2
+    frases y uno se cortó); el ejemplo cotidiano va solo si calza, porque inventaba comparaciones
+    confusas; se le habla de tú (decía "es probable que haya olvidado").
+    v4: recibe también el consejo del banco. Solo con la causa, una vez la tomó como instrucción y
+    aconsejó restar "la mayor menos la menor". -#}
 Un estudiante de {{ curso }}° básico respondió mal este ejercicio.
 
 EJERCICIO: {{ enunciado }}

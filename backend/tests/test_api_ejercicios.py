@@ -174,22 +174,14 @@ def test_primer_fallo_en_frio_baja_de_nivel(cliente, cabecera, sesion, estudiant
 def test_tres_pistas_y_luego_no_hay_mas_con_descuento_de_puntos(cliente, cabecera, sesion):
     servido = _servir(cliente, cabecera)
     ruta = f"/estudiante/servidos/{servido['servidoId']}/pistas"
-    numeros = [cliente.post(ruta, headers=cabecera).json() for _ in range(2)]
-    assert [p["numero"] for p in numeros] == [1, 2]
-    assert numeros[1]["pistasRestantes"] == 1
-    assert numeros[0]["mensaje"].startswith("Pista 1:")
+    pistas = [cliente.post(ruta, headers=cabecera).json() for _ in range(3)]
+    assert [(p["numero"], p["pistasRestantes"]) for p in pistas] == [(1, 2), (2, 1), (3, 0)]
+    assert [p["mensaje"][:8] for p in pistas] == ["Pista 1:", "Pista 2:", "Pista 3:"]
+    assert cliente.post(ruta, headers=cabecera).status_code == 409
 
     correcta = _ejercicio(sesion, servido["servidoId"]).respuesta_final
     respuesta = _responder(cliente, cabecera, servido["servidoId"], correcta).json()
-    assert respuesta["puntos"] == 14  # 20 × 0,70 con dos pistas
-
-
-def test_no_hay_cuarta_pista(cliente, cabecera):
-    servido = _servir(cliente, cabecera)
-    ruta = f"/estudiante/servidos/{servido['servidoId']}/pistas"
-    for _ in range(3):
-        assert cliente.post(ruta, headers=cabecera).status_code == 200
-    assert cliente.post(ruta, headers=cabecera).status_code == 409
+    assert respuesta["puntos"] == 11  # 20 × 0,55: la cuarta, rechazada, no descuenta
 
 
 def test_resolver_juntos_tras_tres_fallos_entrega_pasos_y_un_analogo(cliente, cabecera, sesion):

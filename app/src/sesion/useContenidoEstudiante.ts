@@ -1,8 +1,8 @@
 import { api, type LeccionEstudiante, type UnidadEstudiante } from '@/api/cliente';
 import { useConsulta } from '@/sesion/useConsulta';
 
-// Perfil, unidades y lecciones del estudiante, para la pantalla de la lección. React Query guarda
-// cada consulta una vez, así que abrir otra lección no vuelve a pedirlas.
+// Perfil, unidades y lecciones del estudiante, para la pantalla de la lección. React Query
+// muestra de inmediato lo que ya tenía y lo actualiza por detrás al abrir otra lección.
 export function useContenidoEstudiante() {
   const perfil = useConsulta('perfil-estudiante', api.perfilEstudiante);
   const unidades = useConsulta('unidades', api.unidades);

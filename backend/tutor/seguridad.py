@@ -91,7 +91,7 @@ def _sujeto_del_token(
             options={"require": ["exp", "sub"]},
         )
         sujeto = uuid.UUID(carga["sub"])
-        version = int(carga.get("ver", 0))  # los emitidos antes del 13-dic-2026 no la traen
+        version = int(carga.get("ver", 0))  # los más antiguos no la traen
     except (jwt.PyJWTError, ValueError, TypeError, KeyError) as error:
         raise NO_AUTENTICADO from error
     if carga.get("rol") != rol:

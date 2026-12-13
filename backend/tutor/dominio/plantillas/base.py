@@ -158,6 +158,8 @@ def errores_comparar(correcto: str, causa_contraria: str, retro: str) -> list[di
 
 def mezclados(valores: list[str], azar: random.Random) -> list[str]:
     """Los valores en un orden al azar que no es ni el pedido ni el inverso."""
+    if len(set(valores)) < 3:
+        raise ValueError("Para ordenar hacen falta al menos 3 valores distintos.")
     while True:
         mostrados = valores[:]
         azar.shuffle(mostrados)

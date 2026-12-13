@@ -31,7 +31,7 @@
 | R8 | **Corrimiento de alcance**: tentación de sumar Anillo 2, chat libre, respuesta abierta, más gamificación | M | M | **Media** |
 | R9 | **Retroalimentación tardía** del profesor guía en hitos clave | B | M | **Baja** |
 
-- **R7** — El riesgo de gestión dominante. Mitigación: alcance en anillos con Anillo 2 explícitamente opcional (RF-D8 es Could), 33 RF priorizados MoSCoW (22 Must), banco mayoritariamente paramétrico (menos horas de revisión), levantamientos semanales de 30 min (tarea 53) para detectar atraso temprano. Contingencia ordenada por MoSCoW: se recortan Could y Should (p. ej. RF-DA5 sugerencias, RF-D4 pictórico completo, modulación por banda) antes que cualquier Must; el corte se documenta en el informe como decisión de alcance, no como falla.
+- **R7** — El riesgo de gestión dominante. Mitigación: alcance en anillos con Anillo 2 explícitamente opcional (RF-D8 es Could), 38 RF priorizados MoSCoW (25 Must), banco mayoritariamente paramétrico (menos horas de revisión), levantamientos semanales de 30 min (tarea 53) para detectar atraso temprano. Contingencia ordenada por MoSCoW: se recortan Could y Should (p. ej. RF-DA5 sugerencias, RF-D4 pictórico completo, modulación por banda) antes que cualquier Must; el corte se documenta en el informe como decisión de alcance, no como falla.
 - **R8** — Mitigación: los 8 documentos de diseño de Fase II registran cada decisión con su alternativa descartada — reabrir una exige argumento nuevo, no entusiasmo. Regla del equipo: nada entra sin salir algo equivalente.
 - **R9** — Mitigación: validaciones ya agendadas en el plan (tareas 4, 43, 75, 88); enviar material con antelación a cada reunión. Contingencia: avanzar con supuestos documentados y marcarlos como pendientes de validación.
 

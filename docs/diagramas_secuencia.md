@@ -206,7 +206,7 @@ sequenceDiagram
     App-->>E: pasos con "siguiente →" y luego el ejercicio análogo
 ```
 
-Durante la narración el filtro deja pasar los pasos intermedios del ejercicio original, pero sigue bloqueando la respuesta del análogo (`modelo_pedagogico.md` §6).
+Durante la narración el filtro deja pasar la solución del ejercicio original, pero no números ajenos a su enunciado y su solución (`modelo_pedagogico.md` §6). El LLM no recibe el análogo.
 
 ## 7. F4 — Dashboard del apoderado (sin LLM)
 

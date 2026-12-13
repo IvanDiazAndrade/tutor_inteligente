@@ -9,7 +9,7 @@ import pytest
 from tutor.dominio.columnas import separar_bloque
 from tutor.dominio.corrector import corregir, fraccion
 from tutor.dominio.plantillas import PLANTILLAS, EjercicioGenerado, menciona
-from tutor.dominio.plantillas.base import huella
+from tutor.dominio.plantillas.base import huella, mezclados
 from tutor.mensajes import revela
 
 INSTANCIAS_POR_NIVEL = 300
@@ -59,7 +59,8 @@ def test_toda_instancia_es_coherente(plantilla_id, nivel):
 @pytest.mark.parametrize("nivel", [1, 2, 3])
 def test_cada_celda_tiene_variedad_para_el_banco(plantilla_id, nivel):
     """Con menos de 5 ejercicios distintos, una sesión corta ya repetiría. 4B-OA9 nivel 1 solo
-    admite 4 (pendientes.md §9). El banco guarda hasta 20 (modelo_dominio.md §5)."""
+    admite 4: con denominador hasta 4 no hay más sumas. El banco guarda hasta 20
+    (modelo_dominio.md §5)."""
     distintos = {
         huella(e.enunciado, e.representacion, e.regla_validacion)
         for e in _instancias(plantilla_id, nivel)
@@ -201,16 +202,15 @@ def test_multiplicacion_respeta_los_rangos_de_cada_nivel(nivel):
 
 
 def test_multiplicacion_escribe_los_miles_con_punto():
-    from tutor.dominio.plantillas.cuarto import Multiplicacion3x1
-
+    casos = 0
     for e in _instancias("4B-OA5-mult-3x1", 3):
         if int(e.respuesta_final) >= 1000:
             assert re.search(r"\d\.\d{3}\.$", e.solucion_referencia[-1])
             # El estudiante puede responder con o sin el punto.
             punto = f"{int(e.respuesta_final):,}".replace(",", ".")
             assert corregir(punto, Corregible(e)).estado == "correcta"
-            break
-    assert Multiplicacion3x1.unidad_id == "4B-OA5"
+            casos += 1
+    assert casos > 0
 
 
 @pytest.mark.parametrize("nivel", [1, 2, 3])
@@ -456,3 +456,13 @@ def test_el_canje_que_llega_a_otro_9_o_a_la_primera_cifra(numero, respuesta, acl
 
 def test_cambiar_las_pistas_del_redondeo_pide_aprobar_de_nuevo():
     assert PLANTILLAS["5B-OA1-numeros-grandes"].version == 2
+
+
+def test_mezclar_necesita_tres_valores_distintos():
+    """Con menos, todo orden es el pedido o su inverso: antes no terminaba nunca."""
+    for valores in (["1", "2"], ["1"], [], ["1", "2", "1"], ["1", "1", "1"]):
+        with pytest.raises(ValueError, match="3 valores distintos"):
+            mezclados(valores, random.Random(1))
+    valores = ["1", "2", "3"]
+    mostrados = mezclados(valores, random.Random(1))
+    assert sorted(mostrados) == valores and mostrados not in (valores, valores[::-1])

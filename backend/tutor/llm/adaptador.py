@@ -137,7 +137,7 @@ class EjercicioLLM(BaseModel):
 
     El orden de los campos es el orden en que el modelo los escribe: la solución va antes que
     la respuesta para que la respuesta salga de los pasos. Con la respuesta primero, en la
-    prueba del 08-dic-2026 el modelo se comprometía con un número antes de calcular, y la
+    primera prueba el modelo se comprometía con un número antes de calcular, y la
     mitad de los descartes eran "la respuesta final no es el resultado de la solución"."""
 
     enunciado: str

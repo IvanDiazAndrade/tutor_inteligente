@@ -50,7 +50,7 @@ flowchart LR
 
 | Nodo | Qué ejecuta o guarda | Configuración y secretos |
 |---|---|---|
-| Dispositivo Android | App compilada (`minSdkVersion` 26), teléfono y tablet, vertical y horizontal. Guarda solo el JWT y la lista de perfiles del dispositivo (id + alias). Sin solución de referencia ni lógica de corrección (AD-1). | URL de la API compilada en la app (`EXPO_PUBLIC_API_URL`); no contiene secretos. |
+| Dispositivo Android | App compilada (`minSdkVersion` 26), teléfono y tablet, vertical y horizontal. Guarda cifrados en el teléfono (`expo-secure-store`): el JWT, los perfiles que entraron (id, alias y curso), el correo del apoderado, las lecciones que vio cada estudiante y si la voz está encendida. "Usar otra cuenta" y "Borrar mi cuenta" lo borran todo, salvo la preferencia de voz. Sin solución de referencia ni lógica de corrección (AD-1). | URL de la API compilada en la app (`EXPO_PUBLIC_API_URL`); no contiene secretos. |
 | Render — web service | API FastAPI y el job de reposición en el **mismo proceso**. Lee `/prompts` del propio repositorio desplegado. | Variables de entorno de Render: `DATABASE_URL`, `OPENAI_API_KEY`, `JWT_SECRET`, `LLM_MODELO` (snapshot), `LLM_TOPE_USD=5`, `IP_CABECERA=CF-Connecting-IP` (para limitar los intentos por dirección). |
 | Render — PostgreSQL | Todas las tablas de `modelo_base_datos.md`. | Credenciales generadas por Render. |
 | API OpenAI | Recibe solo contenido matemático, sin alias ni ids (`estrategia_llm.md` §4). | API key solo en el servidor (RNF-S5). |

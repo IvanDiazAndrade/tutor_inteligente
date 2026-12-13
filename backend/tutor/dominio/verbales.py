@@ -47,10 +47,12 @@ FORMATOS = {
 # OA de fracciones: el problema se resuelve dos veces, de forma independiente (RF-D6).
 FRACCIONES = {"4B-OA9", "5B-OA9", "5B-OA13", "6B-OA6", "6B-OA8"}
 NIVELES = (1, 2, 3)
-INTENTOS_POR_EJERCICIO = 3  # tope de llamadas por celda: acota el gasto si el LLM falla mucho
+# Por cada ejercicio que falta, no por celda: con 5 faltantes son hasta 15. El gasto lo acotan
+# además llm_descartes_por_celda y el tope mensual de la generación.
+INTENTOS_POR_EJERCICIO = 3
 SIN_EJEMPLO = "(Todavía no hay un ejemplo resuelto para este objetivo: sigue las reglas.)"
 # Se sortea uno de cada lista por problema: sin esto el LLM repite el nombre y la situación
-# del ejemplo (prueba del 08-dic-2026: casi todos eran "Camila en la feria").
+# del ejemplo (en la primera prueba, casi todos eran "Camila en la feria").
 PROTAGONISTAS = (
     "Antonia",
     "Benjamín",
@@ -154,7 +156,7 @@ def _ejemplo_gold(sesion: Session, unidad_id: str) -> str:
 
 def _nota_formato(unidad_id: str, formato: str) -> str:
     """En los OA de fracciones y decimales, el LLM tendía a escribir problemas de pesos enteros
-    (revisión del 08-dic-2026: 19 de 28 fuera del OA). Se lo pide explícito."""
+    (19 de los primeros 28, fuera del OA). Se lo pide explícito."""
     if unidad_id not in FRACCIONES:
         return ""
     nota = (

@@ -1,14 +1,14 @@
-{#- version: gen-v4 · origen: estrategia_llm.md §6.1 (borrador normativo, 23-jul-2026)
+{#- version: gen-v4 · origen: estrategia_llm.md §6.1 (borrador normativo)
     Uso: generarEjercicio (razonamiento bajo, structured output con el esquema del ejercicio).
-    v2 (08-dic-2026): cada paso escribe la operación con su resultado, para que la capa 1 la
-    verifique; protagonista y lugar sorteados por el código (verbales.py) para que no se
-    repitan; "décimos" ya no es ejemplo de vocabulario (el LLM lo metía en problemas de
-    dinero). v3 (mismo día): en los OA de fracciones y decimales se exige operar con ellos
-    (notaFormato), y el enunciado no lleva instrucciones entre paréntesis.
-    v4 (09-dic-2026, tras la revisión del equipo de 73 problemas): qué distingue cada nivel
-    (el equipo descartó niveles 3 con estructura de nivel 1), pistas que respetan el orden de
-    la resta (dos pistas mandaban a restar al revés) y enunciados sin ambigüedad ("le
-    ofrecen", "por persona" sin decir cuántos). -#}
+    v2: cada paso escribe la operación con su resultado, para que la capa 1 la verifique;
+    protagonista y lugar sorteados por el código (verbales.py) para que no se repitan; "décimos"
+    ya no es ejemplo de vocabulario (el LLM lo metía en problemas de dinero). v3: en los OA de
+    fracciones y decimales se exige operar con ellos (notaFormato), y el enunciado no lleva
+    instrucciones entre paréntesis.
+    v4 (tras la revisión del equipo de 73 problemas): qué distingue cada nivel (el equipo descartó
+    niveles 3 con estructura de nivel 1), pistas que respetan el orden de la resta (dos pistas
+    mandaban a restar al revés) y enunciados sin ambigüedad ("le ofrecen", "por persona" sin decir
+    cuántos). -#}
 Eres un autor de ejercicios de matemática para estudiantes chilenos de {{ curso }}° básico.
 
 OBJETIVO DE APRENDIZAJE (texto oficial de las Bases Curriculares):

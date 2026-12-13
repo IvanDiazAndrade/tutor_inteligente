@@ -168,7 +168,7 @@ def _elementos(linea: str) -> list[Lado | str | None]:
 
 def _lineas(texto: str) -> list[list[Lado | str | None]]:
     """Cada línea en sus elementos. Recorre el texto una sola vez: lo escribe el LLM, y con una
-    expresión regular una suma muy larga tardaba un tiempo sin límite (13-dic-2026)."""
+    expresión regular una suma muy larga tardaba un tiempo sin límite."""
     # "- 12 + 3 = 15": ese primer guion es una viñeta.
     return [_elementos(re.sub(r"^\s*-\s", "", linea)) for linea in normalizar(texto).splitlines()]
 
@@ -252,7 +252,7 @@ def verificar_aritmetica(ej: EjercicioVerbal) -> str | None:
         disponibles.add(escrito)
     # La respuesta tiene que ser el resultado de una cuenta verificada (no siempre la última: a
     # veces la solución termina comprobando). Ya no basta con que esté escrita en el último
-    # paso: en la revisión del 08-dic-2026 así pasaron respuestas falsas ("= 9.130 … $84.120").
+    # paso: así llegaron a pasar respuestas falsas ("= 9.130 … $84.120").
     if esperado not in {escrito for _, _, escrito, _ in pasos}:
         return "la respuesta final no es el resultado de la solución"
     return None
@@ -290,7 +290,7 @@ def verificar_forma(ej: EjercicioVerbal, curso: int, rango: dict[str, Any]) -> s
             return f"la pista {i} revela la respuesta"
     esperado = _respuesta(ej.respuesta_final, ej.formato_respuesta)
     # Si la respuesta ya está en el enunciado, el niño que copia un dato sale correcto
-    # (revisión del equipo, 08-dic-2026: el vuelto valía lo mismo que la manilla).
+    # (pasó con un vuelto que valía lo mismo que la manilla).
     if esperado in valores(ej.enunciado):
         return "la respuesta es un número que ya aparece en el enunciado"
     if not ej.errores_comunes:

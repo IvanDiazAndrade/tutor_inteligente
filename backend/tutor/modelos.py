@@ -1,6 +1,6 @@
 """Modelos ORM: una clase por tabla de docs/modelo_base_datos.md (tarea 48).
 
-La fuente de verdad del esquema es la migración inicial (DDL literal del documento); estos
+La fuente de verdad del esquema son las migraciones, en conjunto (migrations/versions); estos
 modelos lo reflejan para que la API trabaje con objetos. `alembic check` confirma que ambos
 coinciden. Los CHECK se repiten aquí solo como documentación: los aplica la base de datos.
 """

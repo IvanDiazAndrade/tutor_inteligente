@@ -7,7 +7,8 @@ Uso (herramienta de línea de comandos del revisor, casos_de_uso.md §4):
 
 Una plantilla se aprueba una sola vez (modelo_dominio.md §8): desde ahí todo lo que genera
 entra al banco como `activo`, sin revisión por ejercicio, porque es correcto por construcción.
-Los ejercicios verbales del LLM (F5) se agregan con su pipeline en una tarea posterior.
+Los problemas verbales del LLM tienen su propio camino: verbales.py los genera y revision.py los
+aprueba uno a uno.
 """
 
 import argparse

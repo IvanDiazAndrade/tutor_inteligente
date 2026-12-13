@@ -3,7 +3,8 @@
 El refuerzo de una respuesta correcta siempre es local (la ruta correcta no llama al LLM).
 La retroalimentación de error, las pistas y la re-explicación tienen aquí su versión local,
 la que se usa cuando el LLM no está disponible o su texto no pasa los filtros (F6).
-Todo texto dirigido al estudiante pasa por el filtro de no revelación antes de salir (§6).
+Las pistas, los mensajes de error y las re-explicaciones pasan por el filtro de no revelación antes
+de salir (§6). No lo necesitan el refuerzo ni la explicación guiada: el ejercicio ya terminó.
 """
 
 import logging

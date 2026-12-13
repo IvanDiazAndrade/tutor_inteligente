@@ -1,7 +1,7 @@
 """Rutas del apoderado: perfiles de sus estudiantes (CU-9; RF-A1, A4, A5, A6) y panel (CU-10).
 
-Una cuenta puede tener hasta `max_estudiantes` estudiantes (RF-A1, actualización 23-nov-2026:
-hermanos que comparten el teléfono). Cada uno entra con su propio PIN (RF-A3).
+Una cuenta puede tener hasta `max_estudiantes` estudiantes (RF-A1: hermanos que comparten el
+teléfono). Cada uno entra con su propio PIN (RF-A3).
 """
 
 import uuid
