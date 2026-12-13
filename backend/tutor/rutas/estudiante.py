@@ -45,8 +45,13 @@ def listar_unidades(estudiante: EstudianteActual, sesion: SesionBD) -> list[Unid
         .order_by(Unidad.curso, Unidad.orden)
     ).all()
     dominios = {
-        d.unidad_id: EstadoDominio(d.indice, d.fecha_ultimo_intento)
-        for d in sesion.scalars(select(DominioOA).where(DominioOA.estudiante_id == estudiante.id))
+        d.unidad_id: EstadoDominio(d.indice, d.fecha_ultimo_intento, d.intentos_en_unidad)
+        for d in sesion.scalars(
+            # Abrir una unidad ya crea la fila, con índice 0,5: sin intentos no hay práctica.
+            select(DominioOA).where(
+                DominioOA.estudiante_id == estudiante.id, DominioOA.intentos_en_unidad > 0
+            )
+        )
     }
     sugerida = unidad_sugerida(unidades, dominios, ahora, estudiante.curso)
     con_ejercicios = set(

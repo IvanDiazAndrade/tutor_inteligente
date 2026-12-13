@@ -38,7 +38,13 @@ function PantallaLeccion() {
   const [dichas, setDichas] = useState(0); // palabras que Octavio ya dijo de este paso
   const [sinAnimar, setSinAnimar] = useState(false);
   const [vez, setVez] = useState(0); // cambia al pedir que repita
-  const { activa: vozActiva, hablando: suena, alternar: alternarVoz, decir } = useVoz();
+  const {
+    activa: vozActiva,
+    disponible: vozDisponible,
+    hablando: suena,
+    alternar: alternarVoz,
+    decir,
+  } = useVoz();
 
   const leccion = c.listo ? c.leccion(unidad) : undefined;
   const partes = leccion?.partes ?? [];
@@ -213,6 +219,7 @@ function PantallaLeccion() {
         </Text>
         <BotonesVoz
           activa={vozActiva}
+          disponible={vozDisponible}
           onAlternar={alternarVoz}
           onRepetir={() => setVez((n) => n + 1)}
           grande={g}

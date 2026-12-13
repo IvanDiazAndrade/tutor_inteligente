@@ -65,16 +65,16 @@ function CampoOrdenar({ valores = [], onCambio, deshabilitado, grande }: Props) 
 // denominador, o un solo número) y el teclado escribe en la que está activa.
 type Casilla = { etiqueta: string; largo: number; decimal?: boolean };
 
-const NUMERO: Casilla[] = [{ etiqueta: 'Tu respuesta', largo: 13, decimal: true }];
-const FRACCION: Casilla[] = [
+export const NUMERO: Casilla[] = [{ etiqueta: 'Tu respuesta', largo: 13, decimal: true }];
+export const FRACCION: Casilla[] = [
   { etiqueta: 'Numerador, el número de arriba', largo: 4 },
   { etiqueta: 'Denominador, el número de abajo', largo: 4 },
 ];
-const MIXTO: Casilla[] = [{ etiqueta: 'Número entero', largo: 4 }, ...FRACCION];
+export const MIXTO: Casilla[] = [{ etiqueta: 'Número entero', largo: 4 }, ...FRACCION];
 
 type Escrito = { valores: string[]; activa: number };
 
-function aplicar({ valores, activa }: Escrito, tecla: Tecla, casillas: Casilla[]): Escrito {
+export function aplicar({ valores, activa }: Escrito, tecla: Tecla, casillas: Casilla[]): Escrito {
   const ultima = casillas.length - 1;
   if (tecla === 'anterior') return { valores, activa: Math.max(0, activa - 1) };
   if (tecla === 'siguiente') return { valores, activa: Math.min(ultima, activa + 1) };
@@ -93,7 +93,7 @@ function aplicar({ valores, activa }: Escrito, tecla: Tecla, casillas: Casilla[]
 }
 
 // Respuesta como la espera el corrector: "0,75", "3/4" o "2 1/3"; vacía si no hay nada escrito.
-function armar(valores: string[], formato: Formato, mixto: boolean) {
+export function armar(valores: string[], formato: Formato, mixto: boolean) {
   if (formato === 'numerico') return valores[0];
   const [entero, numerador, denominador] = mixto ? valores : ['', ...valores];
   const fraccion = numerador || denominador ? `${numerador}/${denominador}` : '';

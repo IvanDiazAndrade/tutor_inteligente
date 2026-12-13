@@ -9,6 +9,13 @@ base (Render) al arrancar, igual que el catálogo y las lecciones:
 
 Importar solo agrega los que faltan, con su mismo id y la firma de quien los aprobó. Nunca
 modifica ni reactiva uno que ya existe: si en producción se retiró un problema, sigue retirado.
+
+Al revés tampoco: **retirar un problema en la base local no lo retira en producción**, aunque
+desaparezca del archivo. Hay que ejecutar `python -m tutor.dominio.revision descartar <id> ...`
+en las dos bases (en la de producción, con su DATABASE_URL).
+
+`exportar` se niega a escribir si el archivo tiene problemas que la base no tiene activos (por
+ejemplo, si se apunta a una base vacía). Si de verdad hay que sacarlos, se agrega `--forzar`.
 """
 
 import argparse
@@ -21,6 +28,7 @@ import yaml
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from tutor.dominio.archivos import escribir_sin_perder
 from tutor.modelos import Ejercicio
 
 RUTA_POR_DEFECTO = Path(__file__).resolve().parents[2] / "datos" / "verbales_aprobados.yaml"
@@ -62,9 +70,9 @@ def exportar(sesion: Session) -> list[dict]:
     ]
 
 
-def escribir(filas: list[dict], ruta: Path = RUTA_POR_DEFECTO) -> None:
-    cuerpo = yaml.safe_dump({"ejercicios": filas}, allow_unicode=True, sort_keys=False, width=100)
-    ruta.write_text(ENCABEZADO + "\n" + cuerpo, encoding="utf-8")
+def escribir(filas: list[dict], ruta: Path = RUTA_POR_DEFECTO, forzar: bool = False) -> None:
+    """ValueError si el archivo ya tiene algún problema que no viene en `filas`."""
+    escribir_sin_perder(ruta, ENCABEZADO, "ejercicios", filas, forzar)
 
 
 def leer(ruta: Path = RUTA_POR_DEFECTO) -> list[dict]:
@@ -101,14 +109,24 @@ def main(argumentos: list[str] | None = None) -> None:
     analizador = argparse.ArgumentParser(prog="python -m tutor.dominio.aprobados")
     analizador.add_argument("orden", choices=("exportar", "importar"))
     analizador.add_argument("--archivo", type=Path, default=RUTA_POR_DEFECTO)
+    analizador.add_argument(
+        "--forzar", action="store_true", help="exportar aunque se pierdan problemas del archivo"
+    )
     args = analizador.parse_args(argumentos)
+    if args.orden == "importar" and not args.archivo.exists():
+        print(f"No existe el archivo {args.archivo}.")
+        sys.exit(1)
 
     from tutor.db import SessionLocal  # aquí y no arriba: las pruebas usan su propia sesión
 
     with SessionLocal() as sesion:
         if args.orden == "exportar":
             filas = exportar(sesion)
-            escribir(filas, args.archivo)
+            try:
+                escribir(filas, args.archivo, args.forzar)
+            except ValueError as error:
+                print(error)
+                sys.exit(1)
             print(f"{len(filas)} problemas aprobados en {args.archivo}.")
         else:
             print(

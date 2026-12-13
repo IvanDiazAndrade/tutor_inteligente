@@ -26,7 +26,7 @@ El estudiante **no escribe prosa al tutor**: interactúa respondiendo el ejercic
 | **Responder** | siempre | corrección programática → refuerzo o retroalimentación de error |
 | **Pedir pista** | hasta 3 por ejercicio | pista incremental (§4.3), descuenta puntos (RF-G1) e índice (−0,15) |
 | **No entiendo** | tras una retroalimentación o pista | el LLM re-explica lo mismo con lenguaje más simple y otro enfoque; no revela más pasos (no descuenta: pedir aclaración no es pedir ayuda extra) |
-| **Resolvamos juntos** | ofrecida tras 3 fallos (§5); visible también en el menú | explicación guiada completa + ejercicio análogo |
+| **Resolvamos juntos** | ofrecida tras 3 fallos (§5) | explicación guiada completa + ejercicio análogo |
 | **Otro ejercicio** | siempre | pasa a otro ejercicio de la celda; el actual queda como intento no terminado (no penaliza el índice: sin respuesta no hay evidencia) |
 
 ---
@@ -35,7 +35,7 @@ El estudiante **no escribe prosa al tutor**: interactúa respondiendo el ejercic
 
 | Intervención | Quién la produce | Cuándo |
 |---|---|---|
-| Refuerzo positivo (RF-P1) | **plantilla local** (pool ≈20 mensajes, rotación sin repetición cercana; variantes con logro: "¡3 seguidas!", "¡subiste de nivel!") | respuesta correcta — el caso más frecuente: instantáneo y sin costo de API |
+| Refuerzo positivo (RF-P1) | **plantilla local** (6 mensajes elegidos al azar; variantes con logro: "¡3 seguidas!", "¡subiste de nivel!") | respuesta correcta — el caso más frecuente: instantáneo y sin costo de API |
 | Retroalimentación de error (RF-P2) | **LLM** (plantilla §4.2) | respuesta incorrecta |
 | Pistas 1–3 (RF-P3) | **LLM** (plantilla §4.3) | a pedido |
 | Re-explicación ("no entiendo") | **LLM** (misma plantilla, instrucción de simplificar) | a pedido |
@@ -59,7 +59,8 @@ para niños y niñas de 4° a 6° básico en Chile.
 REGLAS INQUEBRANTABLES
 1. NUNCA digas la respuesta final del ejercicio, ni en cifras, ni en palabras,
    ni mediante un cálculo que la deje a la vista. Si te la piden directamente
-   o con rodeos, anima a intentarlo y ofrece una pista.
+   o con rodeos, anima a intentarlo y ofrece una pista. Esta regla se cumple siempre,
+   salvo que la instrucción del mensaje lo permita expresamente.
 2. Basa TODO lo que digas únicamente en la SOLUCIÓN DE REFERENCIA entregada.
    No resuelvas por tu cuenta ni contradigas esos pasos.
 3. Habla en español de Chile: tutea, frases cortas (máximo 3 por mensaje),
@@ -111,7 +112,9 @@ La explicación guiada usa la solución de referencia del ejercicio **original**
 
 La banda de `modelo_estudiante.md` §6 se inyecta como variable en todas las plantillas:
 
-| Banda | Comportamiento del tutor |
+De esto, solo está implementada la variable: el LLM recibe la banda y adapta el tono y el largo. **No se implementaron** el ofrecimiento automático de la pista 1 en "Empezando" ni la invitación al desafío en "Dominado".
+
+| Banda | Comportamiento del tutor (diseño) |
 |---|---|
 | **Empezando** | tras el **primer** fallo, además de la retroalimentación, **ofrece** la pista 1 (no espera que la pida; aceptar cuenta como pista usada); explicaciones con un ejemplo cotidiano extra |
 | **Practicando** | comportamiento base (§4) |
@@ -122,9 +125,9 @@ La banda de `modelo_estudiante.md` §6 se inyecta como variable en todas las pla
 ## 6. Guardas de no revelación: doble capa (RNF-P2)
 
 1. **Capa preventiva — system prompt** (§4.1, regla 1): las guardas al estilo Bastani et al.
-2. **Capa determinista — filtro de salida:** el orquestador inspecciona **cada** texto del LLM antes de enviarlo al cliente. Busca la `respuestaFinal` y sus equivalentes usando el mismo normalizador del corrector (`modelo_dominio.md` §3): cifras con coma o punto, fracciones equivalentes (6/8 si la respuesta es 3/4), y el número en palabras ("tres cuartos"). Si aparece → el mensaje **se descarta y se reemplaza por una pista de plantilla local**, y el evento queda registrado (métrica para la validación de TT2).
+2. **Capa determinista — filtro de salida:** el orquestador inspecciona **cada** texto del LLM antes de enviarlo al cliente. Busca la `respuestaFinal` y sus equivalentes usando el mismo normalizador del corrector (`modelo_dominio.md` §3): cifras con coma o punto, fracciones equivalentes (6/8 si la respuesta es 3/4), y el número en palabras ("tres cuartos", "la mitad", "dos docenas"). También descarta los textos fuera de tono ("está malo", "deberías saber"), con enlaces o de más de 400 caracteres. Si aparece → el mensaje **se descarta y se reemplaza por una pista de plantilla local**, y el evento queda registrado (métrica para la validación de TT2).
 
-La capa 2 convierte la meta ≥95% de RNF-P2 en ~100% para la revelación literal; la validación adversarial de TT2 (tareas 70–74) mide lo que el filtro no puede atrapar (paráfrasis que guían de más). Excepción única: durante la **explicación guiada** (RF-P7) el filtro se relaja a los pasos intermedios pero sigue bloqueando la respuesta final del ejercicio **análogo** activo.
+La capa 2 convierte la meta ≥95% de RNF-P2 en ~100% para la revelación literal; la validación adversarial de TT2 (tareas 70–74) mide lo que el filtro no puede atrapar (paráfrasis que guían de más). Excepción única: durante la **explicación guiada** (RF-P7) el texto puede mostrar la respuesta del ejercicio original, que ya se cierra, pero no números que no estén en su enunciado o en su solución. El ejercicio análogo no se revisa, porque el LLM no lo recibe.
 
 ---
 
@@ -138,7 +141,7 @@ Si el Adaptador declara indisponible a OpenAI, cada intervención tiene fallback
 | Retroalimentación de error | plantilla: "Todavía no es. Revisa [primer paso de la solución de referencia]" + retroalimentación del patrón de `erroresComunes` si hubo match (texto ya escrito en el ejercicio) |
 | Pistas | los textos de las 3 pistas se **pre-generan junto al ejercicio** y se persisten en el banco → las pistas funcionan igual sin LLM |
 | Explicación guiada | pasos de `solucionReferencia` renderizados tal cual |
-| Aviso | mensaje local: "Octavio está descansando un momento; igual podemos seguir practicando" (RNF-R3) |
+| Aviso | mensaje local: "Octavio está descansando: hoy te ayuda con sus pistas de siempre", bajo el mensaje del tutor. Aparece cuando el LLM no está disponible, no cuando el filtro descarta un texto (RNF-R3) |
 
 Consecuencia de diseño para el banco: **las pistas se generan y verifican junto con el ejercicio** (se agregan al esquema de `modelo_dominio.md` §2 como `pistas[3]`, pasan las capas del pipeline y el filtro de no revelación en frío). En operación normal el LLM puede reformularlas al vuelo con la banda del estudiante; en degradación se sirven tal cual.
 

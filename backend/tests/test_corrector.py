@@ -100,6 +100,30 @@ def test_incorrecta_sin_patron_conocido():
     assert resultado.estado == "incorrecta" and resultado.error_comun is None
 
 
+def test_otra_forma_equivalente_no_se_confunde_con_un_error():
+    """ "Amplifica 2/7 por 4": quien escribe 4/14 sí amplificó, pero por otro número."""
+    sin_amplificar = {
+        "respuesta": "2/7",
+        "causa": "no amplificó la fracción",
+        "retroalimentacion": "Vale lo mismo, pero se pedía escribirla amplificada.",
+    }
+    ejercicio = Ej(
+        "fraccion",
+        "8/28",
+        regla_validacion={"aceptaEquivalentes": False},
+        errores_comunes=[sin_amplificar],
+    )
+    otra = corregir("4/14", ejercicio)
+    assert otra.estado == "incorrecta"
+    assert otra.error_comun["causa"] == "usó otra forma equivalente"
+    assert otra.error_comun["retroalimentacion"] == (
+        "Vale lo mismo, pero no es la forma que se pide. Lee otra vez la instrucción."
+    )
+    assert corregir("2/7", ejercicio).error_comun == sin_amplificar
+    assert corregir(" 2 / 7 ", ejercicio).error_comun == sin_amplificar
+    assert corregir("3/7", ejercicio).error_comun is None
+
+
 def test_error_comun_numerico():
     errores = [{"respuesta": "27", "causa": "siguió dividiendo de más", "retroalimentacion": "…"}]
     resultado = corregir("27", Ej("numerico", "26", errores_comunes=errores))

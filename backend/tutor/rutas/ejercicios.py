@@ -4,13 +4,13 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, Header, HTTPException, status
 
 from tutor import ejercicios
 from tutor.esquemas import (
     EjercicioParaEstudiante,
     ExplicacionGuiada,
+    Mensaje,
     PistaTutor,
     RespuestaEstudiante,
     RespuestaTutor,
@@ -20,6 +20,8 @@ from tutor.seguridad import EstudianteActual, SesionBD
 
 # Sin OPENAI_API_KEY el adaptador existe pero sin proveedor: todo responde en modo local.
 LLM = Annotated[AdaptadorLLM, Depends(get_adaptador)]
+# La app repite la clave al reintentar, para que no se cuente dos veces (ver idempotencia.py).
+Clave = Annotated[str | None, Header(alias="Idempotency-Key", pattern=r"^[\w-]{8,64}$")]
 
 router = APIRouter(prefix="/estudiante", tags=["ejercicios"])
 
@@ -34,10 +36,6 @@ def _http(error: Exception) -> HTTPException:
 
 
 ERRORES = (ejercicios.NoEncontrado, ejercicios.SinEjercicios, ejercicios.NoPermitido)
-
-
-class Mensaje(BaseModel):
-    mensaje: str
 
 
 @router.post(
@@ -59,19 +57,26 @@ def responder(
     estudiante: EstudianteActual,
     sesion: SesionBD,
     llm: LLM,
+    clave: Clave = None,
 ):
     try:
         return ejercicios.responder(
-            sesion, estudiante, servido_id, datos.respuesta, datos.tiempo_segundos, llm
+            sesion, estudiante, servido_id, datos.respuesta, datos.tiempo_segundos, llm, clave
         )
     except ERRORES as error:
         raise _http(error) from error
 
 
 @router.post("/servidos/{servido_id}/pistas", response_model=PistaTutor)
-def pedir_pista(servido_id: uuid.UUID, estudiante: EstudianteActual, sesion: SesionBD, llm: LLM):
+def pedir_pista(
+    servido_id: uuid.UUID,
+    estudiante: EstudianteActual,
+    sesion: SesionBD,
+    llm: LLM,
+    clave: Clave = None,
+):
     try:
-        return ejercicios.pedir_pista(sesion, estudiante, servido_id, llm)
+        return ejercicios.pedir_pista(sesion, estudiante, servido_id, llm, clave)
     except ERRORES as error:
         raise _http(error) from error
 
@@ -79,16 +84,20 @@ def pedir_pista(servido_id: uuid.UUID, estudiante: EstudianteActual, sesion: Ses
 @router.post("/servidos/{servido_id}/no-entiendo", response_model=Mensaje)
 def no_entiendo(servido_id: uuid.UUID, estudiante: EstudianteActual, sesion: SesionBD, llm: LLM):
     try:
-        return Mensaje(mensaje=ejercicios.no_entiendo(sesion, estudiante, servido_id, llm))
+        return ejercicios.no_entiendo(sesion, estudiante, servido_id, llm)
     except ERRORES as error:
         raise _http(error) from error
 
 
 @router.post("/servidos/{servido_id}/resolver-juntos", response_model=ExplicacionGuiada)
 def resolver_juntos(
-    servido_id: uuid.UUID, estudiante: EstudianteActual, sesion: SesionBD, llm: LLM
+    servido_id: uuid.UUID,
+    estudiante: EstudianteActual,
+    sesion: SesionBD,
+    llm: LLM,
+    clave: Clave = None,
 ):
     try:
-        return ejercicios.resolver_juntos(sesion, estudiante, servido_id, llm)
+        return ejercicios.resolver_juntos(sesion, estudiante, servido_id, llm, clave)
     except ERRORES as error:
         raise _http(error) from error

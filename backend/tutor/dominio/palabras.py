@@ -7,8 +7,16 @@ cinco", "cinco décimas", "dos enteros y veinticinco centésimas") y números mi
 y tres cuartos", "dos y medio").
 
 El lector prefiere equivocarse hacia el lado seguro: si algo puede leerse como la respuesta, el
-filtro lo bloquea y el estudiante recibe la pista local. Lo único que se ignora a propósito es
-"un"/"una" sueltos ("un número", "una pizza"), que no son una cantidad sino un artículo.
+filtro lo bloquea y el estudiante recibe la pista local. También lee las formas cotidianas: "la
+mitad", "medio litro", "la cuarta parte", "dos litros y medio", "dos docenas". Se ignoran a
+propósito:
+
+- "un"/"una" sueltos ("un número", "una pizza"): son artículos, no cantidades.
+- "mil" en el nombre de una posición ("unidades de mil").
+- "los dos números", "las tres pistas": cuentan partes del ejercicio (CONTABLES). Con otra
+  palabra sí se leen: "las doce" o "los cuatro" pueden ser la respuesta.
+- "en medio de" y "por medio de".
+- Los enteros escritos en cifras: los revisa mensajes.revela.
 """
 
 import re
@@ -41,7 +49,17 @@ DENOMINADORES = {
     "setimo": 7, "octavo": 8, "noveno": 9, "decimo": 10, "decima": 10, "centesimo": 100,
     "centesima": 100, "milesimo": 1000, "milesima": 1000,
 }  # fmt: skip
-ARTICULOS = {"un", "una"}
+MEDIOS = {"medio", "media"}
+# "la cuarta parte", "tres quintas partes". Sueltas son ordinales: "la cuarta cifra".
+PARTES = {
+    "tercera": 3, "cuarta": 4, "quinta": 5, "sexta": 6, "septima": 7, "octava": 8, "novena": 9,
+    "decima": 10,
+}  # fmt: skip
+# Lo que se cuenta al hablar del ejercicio mismo: "los dos números" no adelanta un 2.
+CONTABLES = {
+    "numeros", "pistas", "pasos", "cifras", "fracciones", "partes", "terminos", "sumandos",
+    "factores", "cantidades", "numeradores", "denominadores",
+}  # fmt: skip
 
 
 @dataclass(frozen=True)
@@ -125,8 +143,38 @@ def _parte_fraccionaria(fichas: list[str], i: int) -> tuple[Fraction, int] | Non
     if leido is None:
         return None
     numerador, j, _ = leido
-    if j < len(fichas) and (denominador := _denominador(fichas[j])):
-        return Fraction(numerador, denominador), j + 1
+    if denominador := _divisor(fichas, j):
+        return Fraction(numerador, denominador[0]), denominador[1]
+    return None
+
+
+def _divisor(fichas: list[str], j: int) -> tuple[int, int] | None:
+    """El denominador que nombra la posición j ("cuartos", "mitades", "cuartas partes") y la
+    posición siguiente."""
+    if j >= len(fichas):
+        return None
+    if denominador := _denominador(fichas[j]):
+        return denominador, j + 1
+    if fichas[j] in ("mitad", "mitades"):
+        return 2, j + 1
+    if fichas[j + 1 : j + 2] in (["parte"], ["partes"]):
+        ordinal = fichas[j].removesuffix("s")
+        if ordinal in PARTES:
+            return PARTES[ordinal], j + 2
+    return None
+
+
+def _sin_numerador(fichas: list[str], i: int) -> tuple[Fraction, int] | None:
+    """ "La mitad", "la cuarta parte", "medio litro", "media docena": valen una parte."""
+    if fichas[i] in MEDIOS:
+        if fichas[i - 1 : i] in (["en"], ["por"]):
+            return None  # "en medio de", "por medio de"
+        if fichas[i + 1 : i + 2] == ["docena"]:
+            return Fraction(6), i + 2
+        return Fraction(1, 2), i + 1
+    if fichas[i] == "mitad" or fichas[i] in PARTES:
+        if divisor := _divisor(fichas, i):
+            return Fraction(1, divisor[0]), divisor[1]
     return None
 
 
@@ -138,16 +186,32 @@ def cantidades(texto: str) -> list[Cantidad]:
     while i < len(fichas):
         leido = _entero(fichas, i)
         if leido is None:
-            i += 1
+            if parte := _sin_numerador(fichas, i):
+                encontradas.append(Cantidad(parte[0], False))
+                i = parte[1]
+            else:
+                i += 1
             continue
         entero, j, articulo = leido
         posicion = fichas[i] in ("mil", "millon", "millones") and fichas[i - 1 : i] == ["de"]
         if j == i + 1 and posicion:
             articulo = True  # "unidades de mil" nombra una posición, no una cantidad
         siguiente = fichas[j] if j < len(fichas) else None
-        if siguiente is not None and (denominador := _denominador(siguiente)):
-            encontradas.append(Cantidad(Fraction(entero, denominador), False))
+        if divisor := _divisor(fichas, j):
+            encontradas.append(Cantidad(Fraction(entero, divisor[0]), False))
+            i = divisor[1]
+            continue
+        if siguiente in ("docena", "docenas"):
+            encontradas.append(Cantidad(Fraction(entero * 12), False))
             i = j + 1
+            continue
+        if (
+            (siguiente or "").isalpha()
+            and fichas[j + 1 : j + 2] == ["y"]
+            and fichas[j + 2 : j + 3] in (["medio"], ["media"])
+        ):
+            encontradas.append(Cantidad(entero + Fraction(1, 2), False))  # "dos litros y medio"
+            i = j + 3
             continue
         if siguiente == "coma" and (decimal := _decimales(fichas, j + 1)):
             encontradas.append(Cantidad(entero + decimal[0], False))
@@ -165,7 +229,7 @@ def cantidades(texto: str) -> list[Cantidad]:
                 i = parte[1]
                 continue
         # "los dos números", "las tres pistas": cuentan cosas del ejercicio, no son un resultado.
-        contadas = i > 0 and fichas[i - 1] in ("los", "las", "ambos", "ambas")
+        contadas = i > 0 and fichas[i - 1] in ("los", "las") and siguiente in CONTABLES
         if not articulo and not contadas and not fichas[i].isdigit():
             encontradas.append(Cantidad(Fraction(entero), True))
         i = max(k, i + 1)

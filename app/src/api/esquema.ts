@@ -51,6 +51,10 @@ export interface paths {
      * Ingresar Estudiante
      * @description Perfil + PIN (RF-A3). Tras varios PIN incorrectos el perfil se bloquea unos minutos:
      *     un PIN de 4 dígitos sin bloqueo se adivina en poco tiempo (modelo_base_datos.md §1).
+     *
+     *     La fila se reserva al leerla, para que las peticiones simultáneas no eludan la cuenta de
+     *     fallos. Si ya está reservada se responde 423 sin esperar: una fila de espera dejaría que un
+     *     ataque ocupe todas las conexiones a la base.
      */
     post: operations['ingresar_estudiante_auth_estudiante_login_post'];
     delete?: never;
@@ -101,6 +105,29 @@ export interface paths {
     head?: never;
     /** Editar Estudiante */
     patch: operations['editar_estudiante_apoderado_estudiantes__estudiante_id__patch'];
+    trace?: never;
+  };
+  '/apoderado/cuenta': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /**
+     * Borrar Cuenta
+     * @description Borra la cuenta, sus estudiantes y todo su historial, sin vuelta atrás (Ley 21.719).
+     *
+     *     Pide la contraseña aunque haya sesión: el teléfono puede estar en manos del niño. Responde
+     *     403 y no 401, que para la app significa "la sesión venció".
+     */
+    delete: operations['borrar_cuenta_apoderado_cuenta_delete'];
+    options?: never;
+    head?: never;
+    patch?: never;
     trace?: never;
   };
   '/apoderado/estudiantes/{estudiante_id}/dashboard': {
@@ -333,9 +360,31 @@ export interface paths {
     };
     /**
      * Salud
-     * @description Confirma que la API está arriba e informa si alcanza la base de datos. No usa el LLM.
+     * @description Confirma que la API está arriba e informa su estado, sin llamar al LLM. Responde 200
+     *     aunque la base esté caída: Render la usa para reiniciar el servicio, y reiniciarlo no
+     *     arregla la base. Para monitorear está /listo.
      */
     get: operations['salud_salud_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/listo': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Listo
+     * @description Si la API puede atender a los niños: 503 cuando la base de datos no responde.
+     */
+    get: operations['listo_listo_get'];
     put?: never;
     post?: never;
     delete?: never;
@@ -357,6 +406,11 @@ export interface components {
       id: string;
       /** Email */
       email: string;
+    };
+    /** BorrarCuenta */
+    BorrarCuenta: {
+      /** Contrasena */
+      contrasena: string;
     };
     /**
      * EjercicioParaEstudiante
@@ -421,6 +475,11 @@ export interface components {
       /** Pasos */
       pasos: string[];
       analogo: components['schemas']['EjercicioParaEstudiante'] | null;
+      /**
+       * Degradado
+       * @default false
+       */
+      degradado: boolean;
     };
     /** HTTPValidationError */
     HTTPValidationError: {
@@ -462,6 +521,11 @@ export interface components {
       /** Partes */
       partes: components['schemas']['ParteLeccion'][];
     };
+    /** Listo */
+    Listo: {
+      /** Listo */
+      listo: boolean;
+    };
     /**
      * LogroUnidad
      * @description Una unidad iniciada, como la ve el estudiante en "Mis logros" (CU-6).
@@ -498,10 +562,18 @@ export interface components {
       /** Necesitaapoyo */
       necesitaApoyo: boolean;
     };
-    /** Mensaje */
+    /**
+     * Mensaje
+     * @description Respuesta a "No entiendo".
+     */
     Mensaje: {
       /** Mensaje */
       mensaje: string;
+      /**
+       * Degradado
+       * @default false
+       */
+      degradado: boolean;
     };
     /** PanelApoderado */
     PanelApoderado: {
@@ -550,6 +622,11 @@ export interface components {
       mensaje: string;
       /** Pistasrestantes */
       pistasRestantes: number;
+      /**
+       * Degradado
+       * @default false
+       */
+      degradado: boolean;
     };
     /**
      * ProgresoEstudiante
@@ -619,6 +696,28 @@ export interface components {
       correctas: number;
       /** Minutospordia */
       minutosPorDia: number[];
+    };
+    /**
+     * Salud
+     * @description GET /salud. Sin camelCase: la app ya lee `base_datos`.
+     */
+    Salud: {
+      /** Estado */
+      estado: string;
+      /** Version */
+      version: string;
+      /**
+       * Base Datos
+       * @enum {string}
+       */
+      base_datos: 'ok' | 'sin conexión';
+      /**
+       * Llm
+       * @enum {string}
+       */
+      llm: 'activo' | 'sin clave';
+      /** Ultima Reposicion */
+      ultima_reposicion: string | null;
     };
     /** SesionPractica */
     SesionPractica: {
@@ -900,6 +999,37 @@ export interface operations {
       };
     };
   };
+  borrar_cuenta_apoderado_cuenta_delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['BorrarCuenta'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
   ver_dashboard_apoderado_estudiantes__estudiante_id__dashboard_get: {
     parameters: {
       query?: never;
@@ -1096,7 +1226,9 @@ export interface operations {
   responder_estudiante_servidos__servido_id__respuestas_post: {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        'Idempotency-Key'?: string | null;
+      };
       path: {
         servido_id: string;
       };
@@ -1131,7 +1263,9 @@ export interface operations {
   pedir_pista_estudiante_servidos__servido_id__pistas_post: {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        'Idempotency-Key'?: string | null;
+      };
       path: {
         servido_id: string;
       };
@@ -1193,7 +1327,9 @@ export interface operations {
   resolver_juntos_estudiante_servidos__servido_id__resolver_juntos_post: {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        'Idempotency-Key'?: string | null;
+      };
       path: {
         servido_id: string;
       };
@@ -1236,9 +1372,36 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': {
-            [key: string]: string;
-          };
+          'application/json': components['schemas']['Salud'];
+        };
+      };
+    };
+  };
+  listo_listo_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Listo'];
+        };
+      };
+      /** @description La base no responde */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Listo'];
         };
       };
     };

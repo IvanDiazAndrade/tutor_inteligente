@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { api, ErrorApi } from '@/api/cliente';
+import { api, ErrorApi, mensajeDeError } from '@/api/cliente';
 import { Encabezado } from '@/components/Encabezado';
 import { Octavio } from '@/components/Octavio';
 import { TarjetaPerfil } from '@/components/TarjetaPerfil';
@@ -24,6 +24,7 @@ export default function Acceso() {
   const [perfilId, setPerfilId] = useState<string | null>(null);
   const [pin, setPin] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [espera, setEspera] = useState<string | null>(null);
   const [verificando, setVerificando] = useState(false);
   const perfil = perfiles.find((p) => p.id === perfilId) ?? perfiles[0];
 
@@ -46,6 +47,7 @@ export default function Acceso() {
   const cambiarPin = async (nuevo: string) => {
     if (error || verificando || !perfil) return;
     setPin(nuevo);
+    setEspera(null);
     if (nuevo.length < LARGO_PIN) return;
     setVerificando(true);
     try {
@@ -55,9 +57,11 @@ export default function Acceso() {
     } catch (e) {
       if (e instanceof ErrorApi && e.estado === 401)
         mostrarError('¡Uy! Ese PIN no es. Prueba otra vez');
-      else if (e instanceof ErrorApi && e.estado === 423)
-        mostrarError('Espera un momento e intenta otra vez');
-      else mostrarError(e instanceof ErrorApi ? e.message : 'Algo salió mal. Intenta otra vez.');
+      else if (e instanceof ErrorApi && e.estado === 423) {
+        // El servidor dice cuánto falta. Queda a la vista hasta que se vuelva a tocar el teclado.
+        setEspera(e.message);
+        mostrarError(e.message);
+      } else mostrarError(mensajeDeError('ingreso del estudiante', e));
     } finally {
       setVerificando(false);
     }
@@ -68,6 +72,7 @@ export default function Acceso() {
     setPerfilId(id);
     setPin('');
     setError(null);
+    setEspera(null);
   };
 
   const listaPerfiles = (
@@ -127,7 +132,8 @@ export default function Acceso() {
         <Text
           className={`shrink font-nunito-black text-tinta ${esTablet ? 'text-xl' : 'text-base'}`}
         >
-          {error ?? (verificando ? 'Revisando…' : `Hola ${perfil.alias}, escribe tu PIN`)}
+          {error ??
+            (verificando ? 'Revisando…' : (espera ?? `Hola ${perfil.alias}, escribe tu PIN`))}
         </Text>
       </View>
       <TecladoPin pin={pin} onCambio={cambiarPin} error={error !== null} grande={esTablet} />

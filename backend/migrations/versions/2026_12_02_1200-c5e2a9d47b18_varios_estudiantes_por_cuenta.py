@@ -7,8 +7,8 @@ Create Date: 2026-12-02 12:00
 Un apoderado puede tener hasta 3 estudiantes (por ejemplo, hermanos que comparten el teléfono);
 cada uno sigue entrando con su propio PIN. Se quita el UNIQUE de estudiante.apoderado_id, que
 imponía uno solo; el máximo lo controla la API (Settings.max_estudiantes). Queda un índice para
-buscar los estudiantes de una cuenta. Equivale a la migración 8d4f2a6c1e37 de la rama test, sin
-el traspaso del PIN al apoderado (3b7e1c9d2a54), que el equipo descartó.
+buscar los estudiantes de una cuenta. El PIN se queda en cada estudiante, y no en el apoderado,
+para que cada niño entre a su propio perfil.
 """
 
 from collections.abc import Sequence

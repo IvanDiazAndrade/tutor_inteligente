@@ -1,11 +1,11 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
-import { api, type EjercicioServido, ErrorApi } from '@/api/cliente';
+import { api, type EjercicioServido, ErrorApi, mensajeDeError } from '@/api/cliente';
 import { BotonAccion } from '@/components/BotonAccion';
 import { BotonesVoz } from '@/components/BotonesVoz';
 import { BotonPrimario } from '@/components/BotonPrimario';
@@ -25,7 +25,7 @@ const MENSAJE_INICIAL = 'Lee con calma y escribe tu respuesta. ¡Tú puedes!';
 
 const conPuntoDeMiles = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 
-type Estado = 'cargando' | 'respondiendo' | 'correcta' | 'guiada' | 'sin-ejercicios';
+type Estado = 'cargando' | 'respondiendo' | 'correcta' | 'guiada' | 'sin-ejercicios' | 'error';
 
 // Ejercicio con Octavio (CU-3, CU-4, CU-11, CU-13; mockup "Ejercicio Estudiante").
 // El servidor sirve el ejercicio (F1), corrige (F2), entrega las pistas (F3) y actualiza el
@@ -53,6 +53,8 @@ function PantallaEjercicio() {
   const [analogo, setAnalogo] = useState<EjercicioServido | null>(null);
   const [seguidas, setSeguidas] = useState(0);
   const [ocupado, setOcupado] = useState(false);
+  // El tutor responde con sus textos de siempre porque el LLM no está disponible (RNF-R3).
+  const [descansando, setDescansando] = useState(false);
   const inicio = useRef(0); // se fija al mostrar cada ejercicio
   const campo = useRef<ControlCampo>(null);
   // El teclado se cierra al responder o pedir ayuda, para que se vea el globo de Octavio, y
@@ -61,11 +63,19 @@ function PantallaEjercicio() {
   // Lo que Octavio lee en voz alta: pistas, explicaciones y respuestas del tutor. De una operación
   // en columnas lee la frase; los números se ven en el globo.
   const [dicho, setDicho] = useState<{ texto: string } | null>(null);
-  const { activa: vozActiva, hablando, alternar: alternarVoz, decir } = useVoz();
+  const {
+    activa: vozActiva,
+    disponible: vozDisponible,
+    hablando,
+    alternar: alternarVoz,
+    decir,
+  } = useVoz();
+  const navegacion = useNavigation();
   useEffect(() => {
-    if (!vozActiva || !dicho) return;
+    // Si se enciende la voz desde la lección, esta pantalla está debajo y no debe hablar.
+    if (!vozActiva || !dicho || !navegacion.isFocused()) return;
     return decir(separarOperacion(dicho.texto).frase);
-  }, [vozActiva, dicho, decir]);
+  }, [vozActiva, dicho, decir, navegacion]);
   const mostrarYDecir = (texto: string) => {
     setMensaje(texto);
     setDicho({ texto });
@@ -83,7 +93,7 @@ function PantallaEjercicio() {
           await cerrar();
           return;
         }
-        setMensaje(e instanceof ErrorApi ? e.message : 'Algo salió mal. Intenta otra vez.');
+        setMensaje(mensajeDeError('ejercicio', e));
       } finally {
         setOcupado(false);
       }
@@ -134,9 +144,14 @@ function PantallaEjercicio() {
       .then((nuevo) => activa && mostrar(nuevo))
       .catch((e) => {
         if (!activa) return;
-        if (e instanceof ErrorApi && e.estado === 401) cerrar();
-        setEstado('sin-ejercicios');
-        setMensaje(e instanceof ErrorApi ? e.message : 'Algo salió mal. Intenta otra vez.');
+        if (e instanceof ErrorApi && e.estado === 401) {
+          cerrar();
+          return;
+        }
+        // 404: la unidad no tiene ejercicios. Cualquier otro error se puede reintentar.
+        const sinEjercicios = e instanceof ErrorApi && e.estado === 404;
+        setEstado(sinEjercicios ? 'sin-ejercicios' : 'error');
+        setMensaje(mensajeDeError('primer ejercicio', e));
       });
     return () => {
       activa = false;
@@ -171,6 +186,7 @@ function PantallaEjercicio() {
     conManejo(async () => {
       const r = await api.responder(token, ejercicio.servidoId, respuesta, segundos);
       mostrarYDecir(r.mensaje);
+      setDescansando(r.degradado);
       if (r.resultado === 'formato_invalido') return; // no cuenta como intento
       setPuedeNoEntiendo(r.resultado === 'incorrecta');
       setOfreceJuntos(r.ofreceResolverJuntos);
@@ -186,6 +202,7 @@ function PantallaEjercicio() {
       setTecladoAbierto(false);
       const pista = await api.pedirPista(token, ejercicio.servidoId);
       mostrarYDecir(pista.mensaje);
+      setDescansando(pista.degradado);
       setPistasRestantes(pista.pistasRestantes);
       setPuedeNoEntiendo(true);
     });
@@ -194,7 +211,9 @@ function PantallaEjercicio() {
     ejercicio &&
     conManejo(async () => {
       setTecladoAbierto(false);
-      mostrarYDecir((await api.noEntiendo(token, ejercicio.servidoId)).mensaje);
+      const explicacion = await api.noEntiendo(token, ejercicio.servidoId);
+      mostrarYDecir(explicacion.mensaje);
+      setDescansando(explicacion.degradado);
     });
 
   const resolverJuntos = () =>
@@ -205,6 +224,7 @@ function PantallaEjercicio() {
       setPasoGuiado(0);
       setAnalogo(guiada.analogo ?? null);
       mostrarYDecir(guiada.pasos[0]);
+      setDescansando(guiada.degradado);
       setEstado('guiada');
       actualizarProgreso();
     });
@@ -220,22 +240,23 @@ function PantallaEjercicio() {
     else servir();
   };
 
-  if (estado === 'cargando' || estado === 'sin-ejercicios' || !ejercicio) {
+  if (estado === 'cargando' || estado === 'sin-ejercicios' || estado === 'error' || !ejercicio) {
+    const cargando = estado === 'cargando' || ocupado;
     return (
       <SafeAreaView className="flex-1 items-center justify-center gap-4 bg-panel p-6">
         <Octavio tamano={g ? 120 : 88} conVarita />
         <Text
           className={`text-center font-nunito-bold text-apagado-oscuro ${g ? 'text-lg' : 'text-base'}`}
         >
-          {estado === 'cargando' ? 'Octavio está eligiendo un ejercicio…' : mensaje}
+          {cargando ? 'Octavio está eligiendo un ejercicio…' : mensaje}
         </Text>
-        {estado !== 'cargando' && (
-          <Pressable
-            onPress={() => router.back()}
-            className="rounded-full bg-primario px-6 py-3 active:bg-primario-oscuro"
-          >
-            <Text className="font-nunito-black text-white">Volver</Text>
-          </Pressable>
+        {!cargando && (
+          <View className="flex-row gap-3">
+            {estado === 'error' && (
+              <BotonAccion texto="Reintentar" onPress={servir} destacado grande={g} />
+            )}
+            <BotonAccion texto="Volver" onPress={() => router.back()} grande={g} />
+          </View>
         )}
       </SafeAreaView>
     );
@@ -325,7 +346,7 @@ function PantallaEjercicio() {
       <View
         className={`flex-row flex-wrap items-center justify-center ${g ? 'gap-10' : 'gap-[22px]'}`}
       >
-        <FiguraEjercicio representacion={representacion} grande={g} />
+        <FiguraEjercicio representacion={representacion} grande={g} onOtro={servir} />
         <CampoRespuesta
           // Un ejercicio nuevo parte con el campo vacío; tras un error, lo escrito se conserva.
           key={ejercicio.servidoId}
@@ -358,12 +379,18 @@ function PantallaEjercicio() {
       botonesVoz={
         <BotonesVoz
           activa={vozActiva}
+          disponible={vozDisponible}
           onAlternar={alternarVoz}
           onRepetir={dicho ? () => setDicho({ ...dicho }) : undefined}
           grande={g}
         />
       }
       grande={g}
+      aviso={
+        descansando
+          ? 'Octavio está descansando: hoy te ayuda con sus pistas de siempre.'
+          : undefined
+      }
     >
       {estado === 'guiada' && (
         <View className="ml-auto">

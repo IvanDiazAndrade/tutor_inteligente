@@ -15,12 +15,18 @@ import json
 import random
 import re
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from tutor.dominio.verificacion import respuesta_canonica, valor, verificar
+from tutor.config import get_settings
+from tutor.dominio.verificacion import (
+    pasos_sin_verificar,
+    respuesta_canonica,
+    valor,
+    verificar,
+)
 from tutor.llm.adaptador import AdaptadorLLM, EjercicioLLM
 from tutor.modelos import Ejercicio, Unidad
 
@@ -41,10 +47,12 @@ FORMATOS = {
 # OA de fracciones: el problema se resuelve dos veces, de forma independiente (RF-D6).
 FRACCIONES = {"4B-OA9", "5B-OA9", "5B-OA13", "6B-OA6", "6B-OA8"}
 NIVELES = (1, 2, 3)
-INTENTOS_POR_EJERCICIO = 3  # tope de llamadas por celda: acota el gasto si el LLM falla mucho
+# Por cada ejercicio que falta, no por celda: con 5 faltantes son hasta 15. El gasto lo acotan
+# además llm_descartes_por_celda y el tope mensual de la generación.
+INTENTOS_POR_EJERCICIO = 3
 SIN_EJEMPLO = "(Todavía no hay un ejemplo resuelto para este objetivo: sigue las reglas.)"
 # Se sortea uno de cada lista por problema: sin esto el LLM repite el nombre y la situación
-# del ejemplo (prueba del 08-dic-2026: casi todos eran "Camila en la feria").
+# del ejemplo (en la primera prueba, casi todos eran "Camila en la feria").
 PROTAGONISTAS = (
     "Antonia",
     "Benjamín",
@@ -89,6 +97,7 @@ class Resultado:
     descartados: int = 0
     motivos: list[str] = field(default_factory=list)
     pospuesto: bool = False
+    en_descanso: list[str] = field(default_factory=list)  # celdas que hoy ya fallaron mucho
 
 
 def verbales_en_celda(sesion: Session, unidad_id: str, nivel: int) -> int:
@@ -99,6 +108,21 @@ def verbales_en_celda(sesion: Session, unidad_id: str, nivel: int) -> int:
             Ejercicio.nivel == nivel,
             Ejercicio.fuente == "llm",
             Ejercicio.estado.in_(("verificado", "activo")),
+        )
+    )
+
+
+def descartes_recientes(sesion: Session, unidad_id: str, nivel: int) -> int:
+    """Problemas que el pipeline descartó en las últimas 24 h. Los que descarta una persona no
+    cuentan: esos llegaron a pasar la verificación."""
+    return sesion.scalar(
+        select(func.count()).where(
+            Ejercicio.unidad_id == unidad_id,
+            Ejercicio.nivel == nivel,
+            Ejercicio.fuente == "llm",
+            Ejercicio.estado == "descartado",
+            Ejercicio.revisado_por.is_(None),
+            Ejercicio.creado_en > datetime.now(UTC) - timedelta(hours=24),
         )
     )
 
@@ -132,7 +156,7 @@ def _ejemplo_gold(sesion: Session, unidad_id: str) -> str:
 
 def _nota_formato(unidad_id: str, formato: str) -> str:
     """En los OA de fracciones y decimales, el LLM tendía a escribir problemas de pesos enteros
-    (revisión del 08-dic-2026: 19 de 28 fuera del OA). Se lo pide explícito."""
+    (19 de los primeros 28, fuera del OA). Se lo pide explícito."""
     if unidad_id not in FRACCIONES:
         return ""
     nota = (
@@ -216,8 +240,9 @@ def generar_uno(
     if ej is None:
         return None
     version = adaptador.prompts.version("gen-ejercicio")
+    # Se agrega a la sesión al final: cada llamada al LLM hace commit, y un problema a medio
+    # verificar no debe quedar en el banco.
     fila = _fila(ej, unidad, nivel, lote, version)
-    sesion.add(fila)
 
     motivo = verificar(ej, unidad.curso, unidad.rango_numerico or {})
     if motivo is None and unidad.id in FRACCIONES and sin_fracciones_ni_decimales(ej.enunciado):
@@ -227,24 +252,26 @@ def generar_uno(
     if motivo is None and unidad.id in FRACCIONES:
         segunda = adaptador.resolver(sesion, unidad.curso, ej.enunciado, ej.formato_respuesta)
         if segunda is None:
-            motivo = "no se pudo hacer la segunda resolución independiente"
-        else:
-            try:
-                iguales = valor(segunda.respuesta_final) == valor(ej.respuesta_final)
-            except ValueError:
-                iguales = False
-            if not iguales:
-                motivo = (
-                    f"la segunda resolución da {segunda.respuesta_final} y no {ej.respuesta_final}"
-                )
+            return None  # es una caída del LLM, no un problema malo
+        try:
+            iguales = valor(segunda.respuesta_final) == valor(ej.respuesta_final)
+        except ValueError:
+            iguales = False
+        if not iguales:
+            motivo = f"la segunda resolución da {segunda.respuesta_final} y no {ej.respuesta_final}"
     if motivo:
         fila.estado, fila.motivo_descarte = "descartado", motivo
+        sesion.add(fila)
         return fila
 
     fila.respuesta_final = respuesta_canonica(ej.respuesta_final, ej.formato_respuesta)
-    triaje = adaptador.triaje(sesion, unidad.curso, ej.model_dump_json())
-    fila.veredicto_triaje = triaje.veredicto if triaje else None  # sin triaje: revisión normal
+    if pasos_sin_verificar(ej.solucion_referencia):
+        fila.veredicto_triaje = "dudoso"  # ya se sabe: no hace falta pagar el triaje
+    else:
+        triaje = adaptador.triaje(sesion, unidad.curso, ej.model_dump_json())
+        fila.veredicto_triaje = triaje.veredicto if triaje else None  # sin triaje: revisión normal
     fila.estado = "verificado"
+    sesion.add(fila)
     return fila
 
 
@@ -267,8 +294,16 @@ def reponer_verbales(
             continue
         for nivel in NIVELES:
             faltan = OBJETIVO.get(unidad_id, 1) - verbales_en_celda(sesion, unidad_id, nivel)
-            for _ in range(max(faltan, 0) * INTENTOS_POR_EJERCICIO):
-                if faltan <= 0:
+            if faltan <= 0:
+                continue
+            quedan = get_settings().llm_descartes_por_celda - descartes_recientes(
+                sesion, unidad_id, nivel
+            )
+            if quedan <= 0:
+                resultado.en_descanso.append(f"{unidad_id} N{nivel}")
+                continue
+            for _ in range(faltan * INTENTOS_POR_EJERCICIO):
+                if faltan <= 0 or quedan <= 0:
                     break
                 fila = generar_uno(sesion, adaptador, unidad, nivel, azar, lote)
                 if fila is None:
@@ -280,6 +315,7 @@ def reponer_verbales(
                     faltan -= 1
                 else:
                     resultado.descartados += 1
+                    quedan -= 1
                     resultado.motivos.append(f"{unidad_id} N{nivel}: {fila.motivo_descarte}")
                 sesion.commit()
     return resultado

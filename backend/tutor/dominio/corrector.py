@@ -13,6 +13,11 @@ from typing import Any, Literal, Protocol
 
 Formato = Literal["numerico", "fraccion", "ordenar", "comparar"]
 SIMBOLOS_COMPARAR = {"<", "=", ">"}
+OTRA_FORMA = {
+    "causa": "usó otra forma equivalente",
+    "retroalimentacion": "Vale lo mismo, pero no es la forma que se pide. Lee otra vez la "
+    "instrucción.",
+}
 
 
 class EjercicioCorregible(Protocol):
@@ -166,6 +171,10 @@ def _incorrecta(respuesta: str, ejercicio: EjercicioCorregible) -> ResultadoCorr
         dada = _valor(respuesta, formato, canonico)
     except FormatoInvalido:
         return ResultadoCorreccion("incorrecta")
+    if dada == _valor(canonico, formato, canonico):
+        # Vale lo mismo que la correcta, pero se pedía otra forma. Compararla por valor acusaría
+        # un error que no cometió: 4/14 no es "no amplificó" 2/7, es amplificar por otro número.
+        return ResultadoCorreccion("incorrecta", error_comun={"respuesta": respuesta, **OTRA_FORMA})
     for error in ejercicio.errores_comunes:
         try:
             if _valor(error["respuesta"], formato, canonico) == dada:

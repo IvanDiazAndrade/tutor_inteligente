@@ -63,10 +63,10 @@ Propiedades que motivan la elección (AD-5): un solo número persistido, actuali
 El nivel actual (1–3) por estudiante × unidad decide de qué **celda unidad×nivel** del banco se sirve el siguiente ejercicio (F1 de la arquitectura). Reglas:
 
 - **Sube** (1→2, 2→3) cuando `indice ≥ 0,8` **y** las últimas **3 respuestas del nivel actual fueron correctas** (racha de seguridad: impide subir por historial viejo o por aciertos alternados).
-- **Baja** (3→2, 2→1) cuando `indice < 0,4`. Sin condición de racha: ante evidencia de frustración se actúa rápido (RF-P5: el error no debe acumularse en castigo).
+- **Baja** (3→2, 2→1) tras una respuesta **incorrecta** que deja `indice < 0,4`. Una correcta nunca baja de nivel, aunque con pistas el índice siga bajo 0,4. Sin condición de racha: ante evidencia de frustración se actúa rápido (RF-P5: el error no debe acumularse en castigo).
 - La **histéresis** (0,8 / 0,4) deja una zona estable amplia [0,4–0,8) donde se practica sin cambios de nivel — evita el ping-pong.
 - La racha se reinicia con cada respuesta incorrecta y con cada cambio de nivel.
-- En el nivel 3 con `indice ≥ 0,8` no hay adónde subir: la unidad queda **Dominada** (§6) y el sistema sugiere otra unidad (§5), sin bloquear seguir practicando.
+- En el nivel 3 con `indice ≥ 0,8` no hay adónde subir: la unidad queda **Dominada** (§6, desde 5 intentos) y el sistema sugiere otra unidad (§5), sin bloquear seguir practicando.
 
 Pseudocódigo del motor (referencia para Fase IV, tarea 56):
 
@@ -77,7 +77,7 @@ tras corregir(intento):
     dominio.indice ← dominio.indice + α·(r − dominio.indice)
     actualizar racha, fechaUltimoIntento
     si indice ≥ 0,8 y racha ≥ 3 y nivel < 3:  nivel += 1
-    si indice < 0,4 y nivel > 1:              nivel −= 1
+    si incorrecta y indice < 0,4 y nivel > 1: nivel −= 1
 ```
 
 ---
@@ -87,7 +87,7 @@ tras corregir(intento):
 Primera vez en una unidad: **nivel inicial 2, índice 0,5**, y los primeros 3 intentos usan α = 0,5. No hay test diagnóstico separado — el estudiante solo percibe que está practicando, pero en 2–3 ejercicios el índice ya lo ubicó:
 
 - 3 correctas → índice ≈ 0,94: sube a nivel 3 de inmediato (el que domina no se aburre).
-- 3 incorrectas → índice ≈ 0,06: baja a nivel 1 en el segundo fallo (el que no domina no se frustra).
+- 3 incorrectas → índice ≈ 0,06: baja a nivel 1 en el primer fallo, que ya deja el índice en 0,25 (el que no domina no se frustra).
 
 Los intentos de sondeo **sí otorgan puntos** (RF-G1): no existe una modalidad "sin premio" que delate la evaluación.
 
@@ -98,7 +98,7 @@ Los intentos de sondeo **sí otorgan puntos** (RF-G1): no existe una modalidad "
 **Sin decaimiento del índice**: el número solo cambia con intentos — el niño nunca ve bajar un logro sin haber hecho nada (RF-DA6) y el apoderado no ve medidores que se mueven solos. El olvido se modela como **marca, no como castigo**:
 
 - `paraRepasar = true` cuando pasan **21 días sin intentos** en una unidad con `indice ≥ 0,4` (solo unidades donde hubo avance real; una unidad apenas tocada no "se oxida", simplemente sigue pendiente).
-- La marca se limpia tras una sesión de práctica en la unidad (≥3 intentos nuevos).
+- La marca se limpia con el primer intento nuevo en la unidad, porque se deriva de `fechaUltimoIntento`.
 - La marca alimenta la **sugerencia** al estudiante y las **sugerencias accionables** del apoderado (RF-DA5: "esta semana conviene repasar fracciones equivalentes").
 
 **Navegación libre con sugerencia**: el estudiante ve todas las unidades de su curso y de los cursos anteriores (un estudiante de 5° ve 4° y 5°) y elige libremente — la autonomía sostiene el uso voluntario (Sugimaru & Glave). El sistema **destaca una unidad sugerida**, elegida por prioridad:
@@ -119,10 +119,12 @@ El mismo `DominioOA` se proyecta distinto por rol (AD-8: una fuente de verdad, d
 |---|---|---|
 | < 0,4 | **Empezando** | unidad nivel ⭐ |
 | 0,4 – 0,8 | **Practicando** | unidad nivel ⭐⭐ |
-| ≥ 0,8 | **Dominado** | unidad nivel ⭐⭐⭐ + insignia de unidad |
+| ≥ 0,8 y al menos 5 intentos | **Dominado** | unidad nivel ⭐⭐⭐ + insignia de unidad |
+
+**Mínimo de 5 intentos para "Dominado"** (13-dic-2026): en el sondeo, dos aciertos ya dejan el índice en 0,875, y eso puede ser suerte. Con menos de 5 intentos, un índice ≥ 0,8 se muestra como "Practicando" (2 estrellas). No afecta al nivel de dificultad, que sube con índice y racha.
 
 - **Apoderado**: barra continua con la banda en lenguaje ciudadano y la `descripcionCiudadana` del OA (RF-DA2), sin porcentajes tipo nota escolar ni rojos punitivos (RF-DA6); las unidades `paraRepasar` aparecen como sugerencia, no como alerta.
-- **Estudiante**: nunca ve un "medidor de evaluación"; ve el nivel de la unidad, sus puntos y sus insignias (RF-G2). Los cortes de banda coinciden con los umbrales de adaptación (0,4 / 0,8): una sola escala en todo el sistema — subir de estrellas y subir de nivel de dificultad son el mismo evento contado de dos formas.
+- **Estudiante**: nunca ve un "medidor de evaluación"; ve el nivel de la unidad, sus puntos y sus insignias (RF-G2). Los cortes de banda coinciden con los umbrales de adaptación (0,4 / 0,8): una sola escala en todo el sistema, definida una sola vez en la configuración.
 - Sin ningún elemento comparativo entre estudiantes, en ninguna de las dos vistas (RF-G3, por construcción).
 
 ---
@@ -130,7 +132,7 @@ El mismo `DominioOA` se proyecta distinto por rol (AD-8: una fuente de verdad, d
 ## 7. Casos borde
 
 - **RF-P7 (3 fallos consecutivos → explicación guiada):** los 3 intentos fallidos ya bajaron el índice por la vía normal; la explicación guiada no lo modifica, y el **ejercicio análogo** que la acompaña cuenta como un intento normal. Si con eso el índice cayó bajo 0,4, la baja de nivel ya ocurrió — la explicación guiada y la bajada de nivel se complementan, no se duplican.
-- **Celda agotada** (el estudiante vio los 5 ejercicios activos de su unidad×nivel): se re-sirve el ejercicio respondido hace más tiempo mientras el proceso de reposición (F5) rellena la celda; el umbral de reposición de `modelo_dominio.md` §5 hace este caso poco frecuente.
+- **Celda agotada** (el estudiante vio todos los ejercicios activos de su unidad×nivel: hasta 20 paramétricos, más los verbales): se re-sirve el ejercicio respondido hace más tiempo mientras el proceso de reposición (F5) rellena la celda; el umbral de reposición de `modelo_dominio.md` §5 hace este caso poco frecuente.
 - **Cambio de curso del estudiante** (nuevo año escolar, RF-A3): los índices se conservan — las unidades del curso anterior pasan a ser material de repaso, no se reinician.
 
 ---
@@ -161,7 +163,9 @@ DominioOA: estudianteId, oaCodigo, indice (0–1), nivelActual (1–3),
 | RF-DA2, DA5, DA6 (skill meters, sugerencias, encuadre) | §5, §6 |
 | AD-5 (simple e interpretable) | §2 (una fórmula, un número, explicable en una frase) |
 
-**Parámetros a calibrar en TT2** (con datos sintéticos y las pruebas de las tareas 70–74, no hay estudiantes reales): α (0,3/0,5), descuento por pista (0,15, piso 0,4), umbrales (0,8/0,4), racha (3), días de repaso (21). Todos viven en configuración, no en código (RNF-M1 extendido al motor).
+**Parámetros a calibrar en TT2** (con datos sintéticos y las pruebas de las tareas 70–74, no hay estudiantes reales): α (0,3/0,5), descuento por pista (0,15, piso 0,4), umbrales (0,8/0,4), racha (3), mínimo de intentos para "Dominado" (5), umbral de sugerencia (0,6), días de repaso (21). Todos viven en configuración (`backend/tutor/config.py`), no en código (RNF-M1 extendido al motor).
 
 **Actualización 10-dic-2026 (calibración con estudiantes simulados):** cuatro perfiles de 1.000 estudiantes y 40 ejercicios. Con α = 0,3 se cumplían 6 de 7 criterios: el nivel cambiaba hasta 5,7 veces cada 20 ejercicios (máximo aceptado, 4). Con α = 0,2 baja a 3,7 y se cumplen los 7; el costo es que se demora más en llegar a "Dominado". El resto de los parámetros no cambia. Solo valida la coherencia interna: el comportamiento de los estudiantes es un supuesto.
+
+**Actualización 13-dic-2026 (mínimo de 5 intentos y bajar solo tras un error):** se repitió la simulación con una versión rearmada según la descripción del informe (§6.6), porque el programa original no se conservó: `backend/herramientas/simular_motor.py` (en `backend`, `python -m herramientas.simular_motor`). Con cinco supuestos sobre los estudiantes (1.000 por perfil), el motor sigue cumpliendo los 7 criterios en todos. Antes, entre 5 % y 19 % de los estudiantes con dificultades, según el supuesto, llegaba a ver "Dominado" en sus primeros 4 intentos; ahora, ninguno. El costo es que quien domina el contenido lo ve en el 5.º intento y no en el 2.º.
 **Se resuelve en tareas siguientes:** cómo usa el tutor la banda y la racha para modular tono y andamiaje de las pistas → tarea 24; visualización concreta de skill meters y estrellas → tarea 25 (mockups).

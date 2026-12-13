@@ -11,17 +11,18 @@ Todas las rutas van sobre HTTPS con el JWT en la cabecera `Authorization` (salvo
 
 | Método y ruta | Rol | Flujo | Respuesta (resumen) |
 |---|---|---|---|
-| `POST /auth/apoderado/registro` | — | CU-9 | apoderado creado |
-| `POST /auth/apoderado/login` | — | CU-1 | JWT de apoderado |
+| `POST /auth/apoderado/registro` | — | CU-9 | apoderado creado. 429 desde el sexto registro por hora y conexión |
+| `POST /auth/apoderado/login` | — | CU-1 | JWT de apoderado. 429 tras 10 intentos en 15 min por correo, o 30 por conexión |
 | `POST /auth/estudiante/login` | — | CU-1 (§2) | JWT de estudiante |
 | `GET /apoderado/estudiantes` | apoderado | CU-9 | perfiles de la cuenta (hasta 3), en orden de creación |
 | `POST /apoderado/estudiantes` · `PATCH /apoderado/estudiantes/{id}` | apoderado | CU-9 | perfil (alias, curso); fija o cambia su PIN. Crear un cuarto responde 409 |
 | `DELETE /apoderado/estudiantes/{id}` | apoderado | CU-9 | borra el perfil y todo su historial (RF-A6); responde 204 |
+| `DELETE /apoderado/cuenta` `{contrasena}` | apoderado | CU-9 | borra la cuenta, sus estudiantes y todo el historial; responde 204, o 403 si la contraseña no coincide |
 | `GET /apoderado/estudiantes/{id}/dashboard` | apoderado | F4 | resumen semanal, medidores, unidades difíciles, sugerencias del estudiante elegido |
 | `GET /estudiante/perfil` | estudiante | CU-6 | alias, curso y puntos |
 | `GET /estudiante/unidades` | estudiante | CU-2 | unidades visibles con estrellas + unidad sugerida + `conEjercicios` (si ya hay ejercicios activos para practicarla) |
 | `GET /estudiante/lecciones` | estudiante | CU-15 | lecciones de las unidades visibles, con sus partes (RF-D9) |
-| `POST /estudiante/sesiones` · `POST /estudiante/sesiones/{id}/cierre` | estudiante | — | abre y cierra la sesión |
+| `POST /estudiante/sesiones` · `POST /estudiante/sesiones/{id}/cierre` | estudiante | — | abre y cierra la sesión. La app no las usa: la API abre una al pedir el primer ejercicio y la cierra tras 30 minutos sin actividad |
 | `POST /estudiante/unidades/{unidad}/ejercicio` | estudiante | F1 | `EjercicioParaEstudiante` + id del ejercicio servido |
 | `POST /estudiante/servidos/{id}/respuestas` | estudiante | F2 | `RespuestaTutor` |
 | `POST /estudiante/servidos/{id}/pistas` | estudiante | F3 | `RespuestaTutor` |
@@ -29,7 +30,7 @@ Todas las rutas van sobre HTTPS con el JWT en la cabecera `Authorization` (salvo
 | `POST /estudiante/servidos/{id}/resolver-juntos` | estudiante | RF-P7 | pasos narrados + id del ejercicio análogo |
 | `GET /estudiante/progreso` | estudiante | CU-6 | puntos totales y de la semana, mejor semana anterior, ejercicios resueltos, estrellas e insignias |
 
-`RespuestaTutor` = `{ resultado: correcta | incorrecta | formato_invalido, mensaje, puntos, pistasRestantes, ofreceResolverJuntos, cambioNivel, degradado }`. Nunca contiene la respuesta final ni la solución de referencia.
+`RespuestaTutor` = `{ resultado: correcta | incorrecta | formato_invalido, mensaje, puntos, pistasRestantes, ofreceResolverJuntos, cambioNivel, degradado }`. Nunca contiene la respuesta final ni la solución de referencia. `degradado` es `true` cuando el LLM no está disponible (sin clave, caído, sin presupuesto o sin cuota del día) y la app lo avisa; también viene en las pistas, en "No entiendo" y en "Resolvamos juntos". Si el filtro descarta un texto, es `false`.
 
 ## 2. Acceso del estudiante (CU-1)
 
@@ -45,16 +46,18 @@ sequenceDiagram
 
     E->>App: elige su perfil e ingresa el PIN
     App->>API: POST /auth/estudiante/login {estudianteId, pin}
-    API->>DB: SELECT estudiante
+    API->>DB: SELECT estudiante FOR NO KEY UPDATE NOWAIT
     alt bloqueado_hasta > ahora
+        API-->>App: 423 "Espera N minutos, o pide ayuda a tu apoderado"
+    else fila ocupada por otro ingreso
         API-->>App: 423 "Espera un momento e intenta otra vez"
     else PIN correcto (bcrypt)
-        API->>DB: UPDATE pin_fallos = 0
+        API->>DB: UPDATE pin_fallos = 0, pin_bloqueos = 0
         API-->>App: JWT {rol: estudiante, sub: id, exp}
         App->>App: guarda el JWT en expo-secure-store
     else PIN incorrecto
-        API->>DB: UPDATE pin_fallos + 1 (≥ 5 → bloqueado_hasta = ahora + 5 min)
-        API-->>App: 401
+        API->>DB: UPDATE pin_fallos + 1 (≥ 5 → bloqueado_hasta = ahora + 5 min · 2^pin_bloqueos)
+        API-->>App: 401 (423 si quedó bloqueado)
     end
 ```
 
@@ -203,7 +206,7 @@ sequenceDiagram
     App-->>E: pasos con "siguiente →" y luego el ejercicio análogo
 ```
 
-Durante la narración el filtro deja pasar los pasos intermedios del ejercicio original, pero sigue bloqueando la respuesta del análogo (`modelo_pedagogico.md` §6).
+Durante la narración el filtro deja pasar la solución del ejercicio original, pero no números ajenos a su enunciado y su solución (`modelo_pedagogico.md` §6). El LLM no recibe el análogo.
 
 ## 7. F4 — Dashboard del apoderado (sin LLM)
 
@@ -242,7 +245,7 @@ sequenceDiagram
 
     J->>DB: pg_try_advisory_lock (un solo ejecutor)
     J->>B: celdasConStockBajo()
-    loop cada celda con < 5 activos
+    loop cada celda bajo su objetivo
         alt la unidad tiene plantilla paramétrica aprobada
             J->>GP: instanciar(plantilla, nivel)
             GP-->>J: ejercicio correcto por construcción
@@ -263,6 +266,7 @@ sequenceDiagram
             end
         end
     end
+    J->>DB: INSERT pasada_reposicion (cuánto agregó, o el error)
     Note over R,DB: más tarde, CU-14 por CLI
     R->>DB: revisa los verificados (dudosos primero) → activo o descartado
 ```

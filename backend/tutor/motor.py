@@ -57,8 +57,9 @@ def registrar_intento(
     nivel, cambio = estado.nivel, None
     if indice >= a.motor_umbral_subir and racha >= a.motor_racha_subir and nivel < 3:
         nivel, cambio = nivel + 1, "sube"
-    elif indice < a.motor_umbral_bajar and nivel > 1:
-        # Sin condición de racha: ante evidencia de frustración se actúa rápido (§3).
+    elif not es_correcta and indice < a.motor_umbral_bajar and nivel > 1:
+        # Sin condición de racha: ante evidencia de frustración se actúa rápido (§3). Pero nunca
+        # tras un acierto: con pistas el índice puede seguir bajo, y bajar parecería un castigo.
         nivel, cambio = nivel - 1, "baja"
     if cambio:
         racha = 0  # la racha se reinicia con cada cambio de nivel

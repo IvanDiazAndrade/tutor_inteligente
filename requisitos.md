@@ -12,7 +12,7 @@
 |---|---|
 | **Estudiante** | Niño/a de 4°–6° básico (9–12 años). Resuelve ejercicios, recibe retroalimentación del tutor, acumula puntos y desbloquea niveles. Usuario principal de la interfaz de aprendizaje. |
 | **Apoderado** | Adulto responsable del estudiante. Administra la cuenta (crea el perfil del estudiante, define el curso), sostiene la rutina de uso en el hogar y consulta el dashboard de progreso. Se asume competencia digital básica (nivel "usuario de WhatsApp", según evidencia de Sugimaru & Glave 2021). |
-| **GPT-4o mini (actor de sistema)** | Modelo de lenguaje externo (API OpenAI). Genera ejercicios y explicaciones, y evalúa respuestas bajo las restricciones del módulo pedagógico. No es un usuario humano; se modela como actor secundario en los casos de uso (como ya está en el diagrama CU del anteproyecto). |
+| **GPT-5.4 nano (actor de sistema)** | Modelo de lenguaje externo (API OpenAI). Genera ejercicios y explicaciones, y evalúa respuestas bajo las restricciones del módulo pedagógico. No es un usuario humano; se modela como actor secundario en los casos de uso (como ya está en el diagrama CU del anteproyecto). |
 
 > **Nota de coherencia con el anteproyecto (Avance 1, §6.2):** el documento de Hito 1 declaró el rol apoderado/docente como *limitación* ("no incluye los roles de docente/apoderado y administrador"). El cambio de alcance acordado por el equipo incorpora al **apoderado** como segundo actor con un dashboard de progreso; el rol **docente** y el rol **administrador** siguen fuera de alcance. Este documento asume ese nuevo alcance; el informe final de TT1 debe actualizar §6.1/§6.2 en consecuencia (ver §5 de este documento).
 
@@ -48,7 +48,7 @@
 | ID | Requerimiento | Prioridad | CU |
 |---|---|---|---|
 | RF-D1 | El sistema organizará el contenido en unidades temáticas mapeadas 1:1 a los OA del Anillo 1 del eje de Números (cada unidad declara su OA, curso y si el OA es basal o complementario según la Priorización Curricular 2023–2025). | M | CU-2 |
-| RF-D2 | El sistema generará ejercicios mediante GPT-4o mini incluyendo en el prompt el **texto oficial completo del OA** (redacción de las Bases Curriculares), el nivel de dificultad objetivo y el formato de salida estructurado. | M | CU-7 |
+| RF-D2 | El sistema generará ejercicios mediante el modelo de lenguaje (GPT-5.4 nano) incluyendo en el prompt el **texto oficial completo del OA** (redacción de las Bases Curriculares), el nivel de dificultad objetivo y el formato de salida estructurado. | M | CU-7 |
 | RF-D3 | Cada ejercicio generado incluirá, en el mismo objeto: enunciado, **solución de referencia paso a paso**, respuesta final, y una lista de errores comunes anticipados con su retroalimentación específica. La solución de referencia nunca se envía al cliente del estudiante. | M | CU-7 |
 | RF-D4 | Los ejercicios cubrirán los tres tipos de representación de la estrategia COPISI cuando el OA lo permita: los enunciados podrán incluir representaciones pictóricas (fracciones como figuras, recta numérica) además de simbólicas. | S | CU-7 |
 | RF-D5 | El sistema mantendrá un **banco de ejercicios validados** (gold standard): los ejercicios generados se persisten y los marcados como defectuosos durante la validación se excluyen de la rotación. | M | CU-7 |
@@ -76,7 +76,7 @@
 | RF-E1 | El sistema registrará cada intento con: ejercicio, OA, dificultad, respuesta emitida, correcto/incorrecto, nº de pistas usadas, tiempo empleado y fecha/hora. | M | CU-3 |
 | RF-E2 | El sistema mantendrá por estudiante un **índice de dominio por OA** (valor 0–1 actualizado con los últimos intentos, p. ej. media móvil ponderada por dificultad). Se adopta deliberadamente un modelo simple e interpretable (Self 1990/1999 vía Bull & Kay 2016) en lugar de knowledge tracing profundo, por ausencia de datos históricos de entrenamiento (cold start) y por la necesidad de que el apoderado entienda el indicador. | M | CU-12 |
 | RF-E3 | El sistema adaptará la dificultad del siguiente ejercicio según el índice de dominio del OA activo: subirá tras rachas de aciertos, bajará tras errores repetidos, dentro de 3 niveles de dificultad por unidad. | M | CU-12 |
-| RF-E4 | Al iniciar una unidad sin historial, el sistema partirá en dificultad baja y usará los primeros ejercicios como diagnóstico rápido para calibrar el índice de dominio inicial. | S | CU-12 |
+| RF-E4 | Al iniciar una unidad sin historial, el sistema partirá en dificultad media (nivel 2) y usará los primeros ejercicios como diagnóstico rápido para calibrar el índice de dominio inicial. | S | CU-12 |
 | RF-E5 | El estudiante podrá consultar su propio progreso en formato apropiado a su edad (medidores de habilidad simples por unidad — skill meters, la representación OLM con mejor evidencia según Bull & Kay). | S | CU-6 |
 
 ### 3.5 Gamificación (RF-G)
@@ -146,7 +146,7 @@
 
 | ID | Requerimiento | Métrica de verificación |
 |---|---|---|
-| RNF-C1 | El costo de API por estudiante activo se mantendrá bajo mediante: GPT-4o mini como modelo (elección del anteproyecto), reutilización del banco de ejercicios validados y prompts acotados. Presupuesto objetivo: definir en tarea 26 (stack) un tope mensual de referencia para la demo. | Registro de tokens/costo por sesión en pruebas. |
+| RNF-C1 | El costo de API por estudiante activo se mantendrá bajo mediante: GPT-5.4 nano como modelo (reemplaza al GPT-4o mini del anteproyecto, `estrategia_llm.md` §2), reutilización del banco de ejercicios validados y prompts acotados. Presupuesto objetivo: definir en tarea 26 (stack) un tope mensual de referencia para la demo. | Registro de tokens/costo por sesión en pruebas. |
 | RNF-C2 | El modelo de operación no requerirá personal adicional (coordinador/laboratorio): el apoderado sostiene el uso en el hogar. Contraste citable: 62% del costo de ConectaIdeas era personal (Araya et al. 2025). | Declarativo (argumento de diseño). |
 
 ### 4.6 Mantenibilidad y extensibilidad (RNF-M)

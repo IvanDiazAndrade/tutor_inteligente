@@ -1,5 +1,7 @@
+import { Text, View } from 'react-native';
 import Svg, { Circle, Line, Rect, Text as TextoSvg } from 'react-native-svg';
 
+import { BotonAccion } from '@/components/BotonAccion';
 import { RepresentacionFraccion } from '@/components/RepresentacionFraccion';
 
 const MORADO = '#6D28D9';
@@ -103,9 +105,11 @@ function CuadriculaDecimal({ pintadas, tamano }: { pintadas: number; tamano: num
 export function FiguraEjercicio({
   representacion,
   grande,
+  onOtro,
 }: {
   representacion: Representacion | null;
   grande: boolean;
+  onOtro: () => void;
 }) {
   if (representacion?.tipo === 'fraccion-circulo') {
     return <RepresentacionFraccion {...representacion.parametros} tamano={grande ? 200 : 128} />;
@@ -116,5 +120,16 @@ export function FiguraEjercicio({
   if (representacion?.tipo === 'cuadricula-decimal') {
     return <CuadriculaDecimal {...representacion.parametros} tamano={grande ? 200 : 128} />;
   }
-  return null;
+  if (!representacion || representacion.tipo === 'valores-ordenar') return null;
+  // Una figura que esta versión de la app no conoce: sin ella el ejercicio no se puede resolver.
+  return (
+    <View className="items-center gap-3">
+      <Text
+        className={`text-center font-nunito-bold text-apagado-oscuro ${grande ? 'text-lg' : 'text-base'}`}
+      >
+        No puedo mostrar este dibujo. Prueba otro ejercicio.
+      </Text>
+      <BotonAccion texto="Otro ejercicio" onPress={onOtro} destacado grande={grande} />
+    </View>
+  );
 }

@@ -1,6 +1,7 @@
-{#- version: pista-v1 · origen: modelo_pedagogico.md §4.3 y §7, estrategia_llm.md §3 (borrador,
-    30-sep-2026; se calibra en la tarea 58). Uso: generarPista, temperatura 0,4, máximo 2 frases.
-    Reformula la pista ya verificada del banco; si el LLM falla, se entrega esa pista tal cual. -#}
+{#- version: pista-v2 · origen: modelo_pedagogico.md §4.3 y §7, estrategia_llm.md §3 (borrador; se
+    calibra en la tarea 58). Uso: generarPista, temperatura 0,4, máximo 2 frases.
+    Reformula la pista ya verificada del banco; si el LLM falla, se entrega esa pista tal cual.
+    v2: no cambiar el sentido de las cantidades (dijo "1/3 de lo que tenías" por "1/3 de litro"). -#}
 Un estudiante de {{ curso }}° básico pidió ayuda con este ejercicio.
 
 EJERCICIO: {{ enunciado }}
@@ -17,5 +18,6 @@ sin agregar pasos ni números nuevos:
 {% if pistas_anteriores %}Pistas que ya vio: {% for p in pistas_anteriores %}"{{ p }}" {% endfor %}
 {% endif -%}
 Cómo le está yendo en esta unidad: {{ banda }}.
+No cambies lo que significa cada cantidad: "1/3 de litro" no es "1/3 de lo que había".
 Máximo 2 frases. Si quieres llamarlo por su nombre, escribe exactamente {nombre}.
 Responde solo con el mensaje para el estudiante, sin decir el resultado final.

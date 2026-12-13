@@ -16,6 +16,9 @@ services:
     plan: free # en el mes de validación: starter (~US$7), que no se duerme
     region: oregon
     rootDir: backend
+    # Rutas desde la raíz del repositorio. Sin esto, un cambio solo en prompts/ no se publica.
+    buildFilter:
+      paths: ["backend/**", "prompts/**"]
     buildCommand: pip install -r requirements.txt
     # Migraciones, catálogo y plantillas en cada arranque: son idempotentes. La aprobación de
     # plantillas la hace el equipo (python -m tutor.dominio.banco aprobar ... --revisor ...).
@@ -39,6 +42,10 @@ services:
           property: connectionString
       - key: JWT_SECRET
         generateValue: true
+      # El límite de intentos por dirección necesita la del cliente, no la del proxy. Comprobar
+      # tras el despliegue que no aparezca "No llega la cabecera" en el registro.
+      - key: IP_CABECERA
+        value: CF-Connecting-IP
       - key: REPOSICION_MINUTOS
         value: "60"
       - key: LLM_TOPE_USD

@@ -1,12 +1,11 @@
-import * as SecureStore from 'expo-secure-store';
 import * as Speech from 'expo-speech';
-import { useCallback, useEffect, useState } from 'react';
-import { AccessibilityInfo, AppState } from 'react-native';
+import { useCallback, useState } from 'react';
 
+import { registrarError } from '@/errores';
 import { entonar } from '@/voz/entonacion';
 import { hablado } from '@/voz/hablado';
-
-const CLAVE = 'voz-octavio';
+import { vocesEnEspanol } from '@/voz/voces';
+import { usePreferenciaVoz } from '@/voz/VozContext';
 
 // La voz de Octavio, elegida por el equipo (viene con el «Texto a voz» de Google): un poco aguda,
 // porque es un personaje, y algo lenta. En un teléfono que no la tenga se usa otra en español,
@@ -17,9 +16,7 @@ const VELOCIDAD = 0.92;
 const PREFERIDAS = ['es-CL', 'es-MX', 'es-US', 'es-419', 'es-ES'];
 
 async function elegirVoz() {
-  const voces = (await Speech.getAvailableVoicesAsync())
-    .map((v) => ({ id: v.identifier, idioma: v.language.replace('_', '-') }))
-    .filter((v) => /^(es|spa)\b/i.test(v.idioma));
+  const voces = (await vocesEnEspanol()) ?? [];
   const orden = ({ id, idioma }: { id: string; idioma: string }) => {
     if (id === VOZ_DE_OCTAVIO) return -1;
     const i = PREFERIDAS.indexOf(idioma);
@@ -58,42 +55,21 @@ function leer(texto: string, alEmpezar: () => void, alTerminar: (completo: boole
       }),
     );
   };
-  empezar().catch(() => terminar(false)); // sin voz, el texto igual se lee en pantalla
+  empezar().catch((e) => {
+    registrarError('voz de Octavio', e); // el texto igual se lee en pantalla
+    terminar(false);
+  });
   return () => {
     vigente = false;
     Speech.stop().catch(() => {});
   };
 }
 
-// Voz de Octavio, con un interruptor que se recuerda en el teléfono. Parte encendida, salvo que
-// se use un lector de pantalla (ya lee el texto y las dos voces se taparían).
+// La voz de Octavio en una pantalla: decir un texto y saber si está hablando. El interruptor es
+// compartido (VozContext).
 export function useVoz() {
-  const [activa, setActiva] = useState<boolean | null>(null); // null: aún no se sabe
+  const { activa, disponible, alternar } = usePreferenciaVoz();
   const [hablando, setHablando] = useState(false);
-
-  useEffect(() => {
-    let montada = true;
-    Promise.all([
-      SecureStore.getItemAsync(CLAVE).catch(() => null),
-      AccessibilityInfo.isScreenReaderEnabled().catch(() => false),
-    ]).then(([guardada, lector]) => {
-      if (montada) setActiva(guardada ? guardada === 'si' : !lector);
-    });
-    // Al salir de la app, Octavio se calla.
-    const escucha = AppState.addEventListener('change', (estado) => {
-      if (estado !== 'active') Speech.stop().catch(() => {});
-    });
-    return () => {
-      montada = false;
-      escucha.remove();
-    };
-  }, []);
-
-  const alternar = () => {
-    const nueva = !activa;
-    setActiva(nueva);
-    SecureStore.setItemAsync(CLAVE, nueva ? 'si' : 'no').catch(() => {});
-  };
 
   const decir = useCallback((texto: string, alTerminar?: () => void) => {
     const callar = leer(
@@ -110,5 +86,5 @@ export function useVoz() {
     };
   }, []);
 
-  return { activa, hablando, alternar, decir };
+  return { activa, disponible, hablando, alternar, decir };
 }

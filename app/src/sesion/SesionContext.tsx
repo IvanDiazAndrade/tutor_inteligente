@@ -1,6 +1,7 @@
 import * as SecureStore from 'expo-secure-store';
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from 'react';
 
+import { registrarError } from '@/errores';
 import { olvidarLeccionesVistas } from '@/sesion/leccionesVistas';
 
 // Sesión en el dispositivo (RNF-S1): el token se guarda cifrado con expo-secure-store.
@@ -49,8 +50,20 @@ const leerJson = async <T,>(clave: string, porDefecto: T): Promise<T> => {
   try {
     const texto = await SecureStore.getItemAsync(clave);
     return texto ? (JSON.parse(texto) as T) : porDefecto;
-  } catch {
+  } catch (e) {
+    registrarError(`leer ${clave}`, e);
     return porDefecto;
+  }
+};
+
+// Borra un dato del teléfono, y si no puede, lo deja vacío: un token olvidado reabriría la sesión
+// en un teléfono compartido. Nunca lanza: lo que se ve ya cambió.
+const borrarDato = async (clave: string) => {
+  try {
+    await SecureStore.deleteItemAsync(clave);
+  } catch (e) {
+    registrarError(`borrar ${clave}`, e);
+    await SecureStore.setItemAsync(clave, '').catch((e) => registrarError(`vaciar ${clave}`, e));
   }
 };
 
@@ -66,11 +79,14 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
     Promise.all([
       leerJson<Sesion | null>(CLAVE_SESION, null),
       leerJson<PerfilRecordado[]>(CLAVE_PERFILES, []),
-      SecureStore.getItemAsync(CLAVE_CORREO).catch(() => null),
+      SecureStore.getItemAsync(CLAVE_CORREO).catch((e) => {
+        registrarError(`leer ${CLAVE_CORREO}`, e);
+        return null;
+      }),
     ]).then(([s, p, c]) => {
       setSesion(s);
       setPerfiles(p);
-      setCorreo(c);
+      setCorreo(c || null);
       setCargando(false);
     });
   }, []);
@@ -81,9 +97,10 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
     setSesion(nueva);
   }, []);
 
+  // Primero se cierra en pantalla: si falla el almacenamiento, el usuario igual queda fuera.
   const cerrar = useCallback(async () => {
-    await SecureStore.deleteItemAsync(CLAVE_SESION);
     setSesion(null);
+    await borrarDato(CLAVE_SESION);
   }, []);
 
   const recordarPerfil = useCallback(
@@ -110,15 +127,13 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
   // "Usar otra cuenta": el teléfono olvida la sesión, el correo y los perfiles recordados. Solo
   // borra lo guardado en este dispositivo; la cuenta y los estudiantes siguen en el servidor.
   const olvidarDispositivo = useCallback(async () => {
-    await Promise.all([
-      SecureStore.deleteItemAsync(CLAVE_SESION),
-      SecureStore.deleteItemAsync(CLAVE_PERFILES),
-      SecureStore.deleteItemAsync(CLAVE_CORREO),
-      ...perfiles.map((p) => olvidarLeccionesVistas(p.id)),
-    ]);
     setSesion(null);
     setPerfiles([]);
     setCorreo(null);
+    await Promise.all([
+      ...[CLAVE_SESION, CLAVE_PERFILES, CLAVE_CORREO].map(borrarDato),
+      ...perfiles.map((p) => olvidarLeccionesVistas(p.id)),
+    ]);
   }, [perfiles]);
 
   return (

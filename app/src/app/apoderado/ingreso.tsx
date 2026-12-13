@@ -4,7 +4,7 @@ import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { api, ErrorApi } from '@/api/cliente';
+import { api, mensajeDeError } from '@/api/cliente';
 import { BotonPrimario } from '@/components/BotonPrimario';
 import { CampoTexto } from '@/components/CampoTexto';
 import { Encabezado } from '@/components/Encabezado';
@@ -47,7 +47,7 @@ export default function IngresoApoderado() {
             : '/',
       );
     } catch (e) {
-      setAviso(e instanceof ErrorApi ? e.message : 'Algo salió mal. Intenta otra vez.');
+      setAviso(mensajeDeError('ingreso del apoderado', e));
     } finally {
       setEnviando(false);
     }

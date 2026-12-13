@@ -48,8 +48,7 @@ def test_tres_correctas_en_frio_suben_de_inmediato():
 
 
 def test_un_fallo_en_frio_ya_baja_al_nivel_1():
-    """Con α = 0,5, el primer fallo deja el índice en 0,25 (< 0,4) y bajar no exige racha (§3).
-    Nota: el ejemplo de §4 dice "en el segundo fallo"; las reglas de §3 lo bajan en el primero."""
+    """Con α = 0,5, el primer fallo deja el índice en 0,25 (< 0,4) y bajar no exige racha (§3-4)."""
     estado, cambio = registrar_intento(ESTADO_INICIAL, False, 0, AHORA)
     assert estado.indice == Decimal("0.250") and estado.nivel == 1 and cambio == "baja"
 
@@ -87,3 +86,12 @@ def test_zona_estable_sin_cambios_de_nivel():
         estado, cambio = registrar_intento(estado, correcta, 0, AHORA)
         assert cambio is None
     assert estado.nivel == 2
+
+
+def test_una_correcta_con_pistas_nunca_baja_de_nivel():
+    """Con 3 pistas el índice sube poco y puede seguir bajo 0,4, pero el niño acertó."""
+    estado = EstadoMotor(indice=Decimal("0.338"), nivel=2, racha=0, intentos=10)
+    acierto, cambio = registrar_intento(estado, True, 3, AHORA)
+    assert acierto.indice == Decimal("0.380") and cambio is None and acierto.nivel == 2
+    _, cambio = registrar_intento(acierto, False, 0, AHORA)
+    assert cambio == "baja"

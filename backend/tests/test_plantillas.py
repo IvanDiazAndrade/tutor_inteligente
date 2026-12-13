@@ -9,7 +9,7 @@ import pytest
 from tutor.dominio.columnas import separar_bloque
 from tutor.dominio.corrector import corregir, fraccion
 from tutor.dominio.plantillas import PLANTILLAS, EjercicioGenerado, menciona
-from tutor.dominio.plantillas.base import huella
+from tutor.dominio.plantillas.base import huella, mezclados
 from tutor.mensajes import revela
 
 INSTANCIAS_POR_NIVEL = 300
@@ -58,8 +58,9 @@ def test_toda_instancia_es_coherente(plantilla_id, nivel):
 @pytest.mark.parametrize("plantilla_id", PLANTILLAS)
 @pytest.mark.parametrize("nivel", [1, 2, 3])
 def test_cada_celda_tiene_variedad_para_el_banco(plantilla_id, nivel):
-    """El banco pide 5 ejercicios distintos por celda (modelo_dominio.md §5). 4B-OA9 nivel 1
-    solo admite 4 (pendientes.md §9)."""
+    """Con menos de 5 ejercicios distintos, una sesión corta ya repetiría. 4B-OA9 nivel 1 solo
+    admite 4: con denominador hasta 4 no hay más sumas. El banco guarda hasta 20
+    (modelo_dominio.md §5)."""
     distintos = {
         huella(e.enunciado, e.representacion, e.regla_validacion)
         for e in _instancias(plantilla_id, nivel)
@@ -201,16 +202,15 @@ def test_multiplicacion_respeta_los_rangos_de_cada_nivel(nivel):
 
 
 def test_multiplicacion_escribe_los_miles_con_punto():
-    from tutor.dominio.plantillas.cuarto import Multiplicacion3x1
-
+    casos = 0
     for e in _instancias("4B-OA5-mult-3x1", 3):
         if int(e.respuesta_final) >= 1000:
             assert re.search(r"\d\.\d{3}\.$", e.solucion_referencia[-1])
             # El estudiante puede responder con o sin el punto.
             punto = f"{int(e.respuesta_final):,}".replace(",", ".")
             assert corregir(punto, Corregible(e)).estado == "correcta"
-            break
-    assert Multiplicacion3x1.unidad_id == "4B-OA5"
+            casos += 1
+    assert casos > 0
 
 
 @pytest.mark.parametrize("nivel", [1, 2, 3])
@@ -395,3 +395,74 @@ def test_las_pistas_muestran_la_operacion_en_columnas(plantilla_id, niveles):
     for nivel in niveles:
         for e in _instancias(plantilla_id, nivel):
             assert all(separar_bloque(p)[1] for p in e.pistas), e
+
+
+def test_la_pista_de_comparar_usa_los_denominadores_que_ve_el_nino():
+    """Si una fracción se simplifica (2/4 → 1/2), la pista llevaba al signo contrario."""
+    plantilla, azar = PLANTILLAS["4B-OA8-fracciones"], random.Random(5)
+    revisadas = 0
+    for _ in range(2000):
+        e = plantilla.instanciar(2, azar)
+        if "parte es más grande" not in e.pistas[2]:
+            continue
+        a, b = (v.split("/")[1] for v in e.regla_validacion["valores"])
+        assert f"1/{a} o 1/{b}" in e.pistas[2], (e.enunciado, e.pistas[2])
+        revisadas += 1
+    assert revisadas > 100
+
+
+def test_la_pista_3_de_decimal_a_fraccion_no_entrega_la_fraccion():
+    plantilla, azar = PLANTILLAS["5B-OA10-fraccion-decimal"], random.Random(6)
+    for _ in range(500):
+        e = plantilla.instanciar(3, azar)
+        # Solo puede nombrar los dos denominadores posibles, nunca el numerador.
+        assert set(re.findall(r"\d+", e.pistas[2])) <= {"10", "100"}, (e.enunciado, e.pistas[2])
+
+
+CANJE = "pasa a 0 y se suma 1 a la cifra de su izquierda"
+
+
+def test_el_redondeo_explica_el_canje_cuando_la_cifra_es_9():
+    """Con 9 no basta "sube en 1": el niño no sabe qué escribir."""
+    azar, canjes = random.Random(68), 0
+    for _ in range(2000):
+        e = PLANTILLAS["5B-OA1-numeros-grandes"].instanciar(2, azar)
+        x, y = map(int, re.findall(r" es (\d)", e.pistas[1]))
+        canjes += x == 9 and y >= 5
+        for texto in (e.pistas[2], e.solucion_referencia[1]):
+            assert (CANJE in texto) is (x == 9 and y >= 5), e.enunciado
+            assert "sube en 1" not in texto or CANJE not in texto
+    assert canjes > 50
+
+
+@pytest.mark.parametrize(
+    ("numero", "respuesta", "aclaracion"),
+    [
+        (199_600, "200000", "Si también es 9, repite lo mismo."),
+        (950_000, "1000000", "Como no hay otra cifra, se escribe un 1."),
+    ],
+)
+def test_el_canje_que_llega_a_otro_9_o_a_la_primera_cifra(numero, respuesta, aclaracion):
+    class Fijo:
+        valores = iter([numero, 3 if numero == 199_600 else 5])
+
+        def randint(self, *_):
+            return next(self.valores)
+
+    e = PLANTILLAS["5B-OA1-numeros-grandes"].instanciar(2, Fijo())
+    assert e.respuesta_final == respuesta
+    assert aclaracion in e.pistas[2] and aclaracion in e.solucion_referencia[1]
+
+
+def test_cambiar_las_pistas_del_redondeo_pide_aprobar_de_nuevo():
+    assert PLANTILLAS["5B-OA1-numeros-grandes"].version == 2
+
+
+def test_mezclar_necesita_tres_valores_distintos():
+    """Con menos, todo orden es el pedido o su inverso: antes no terminaba nunca."""
+    for valores in (["1", "2"], ["1"], [], ["1", "2", "1"], ["1", "1", "1"]):
+        with pytest.raises(ValueError, match="3 valores distintos"):
+            mezclados(valores, random.Random(1))
+    valores = ["1", "2", "3"]
+    mostrados = mezclados(valores, random.Random(1))
+    assert sorted(mostrados) == valores and mostrados not in (valores, valores[::-1])

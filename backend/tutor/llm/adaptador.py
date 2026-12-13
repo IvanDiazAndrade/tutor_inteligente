@@ -14,7 +14,7 @@ operación devuelve None y el orquestador usa su mensaje local (F6). La práctic
 import logging
 import time
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields, replace
 from datetime import UTC, datetime
 from decimal import Decimal
 from functools import lru_cache
@@ -22,12 +22,14 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from tutor.config import Settings, get_settings
-from tutor.llm.prompts import RepositorioPrompts
+from tutor.llm.prompts import PromptVersionado, RepositorioPrompts
 from tutor.llm.proveedores import (
-    ErrorPermanente,
+    ErrorProveedor,
+    ErrorTimeout,
     ErrorTransitorio,
     ProveedorLLM,
     ProveedorOpenAI,
@@ -38,6 +40,8 @@ from tutor.modelos import LlamadaLLM
 
 log = logging.getLogger("tutor.llm")
 
+# Lo que corre fuera de línea para llenar el banco: tiene su propio tope dentro del mensual.
+OPERACIONES_GENERACION = ("generarEjercicio", "triajeEjercicio", "resolverEjercicio")
 ESPERAS_REINTENTO = (0.5, 2.0)  # segundos (estrategia_llm.md §5)
 # Con razonamiento, los tokens de razonamiento cuentan dentro del tope de salida.
 TOKENS_CON_RAZONAMIENTO = 6000
@@ -63,6 +67,7 @@ class ContextoEjercicio:
 class ContextoError(ContextoEjercicio):
     respuesta_estudiante: str = ""
     causa: str | None = None  # patrón de error común detectado, si hubo
+    consejo: str | None = None  # la retroalimentación del banco para ese error, ya revisada
     pistas_vistas: int = 0
     fallos: int = 0
 
@@ -73,6 +78,33 @@ class ContextoPista(ContextoEjercicio):
     numero: int = 1
     pistas_anteriores: list[str] = field(default_factory=list)
     simplificar: bool = False  # "No entiendo": misma idea, más simple, sin avanzar pasos
+
+
+def _campos(contexto: type) -> set[str]:
+    return {campo.name for campo in fields(contexto)}
+
+
+# Lo que recibe cada plantilla, para detectar al validarlas una variable mal escrita.
+VARIABLES_POR_PLANTILLA: dict[str, set[str]] = {
+    "tutor-sistema": set(),
+    "retroalimentacion": _campos(ContextoError),
+    "pista": _campos(ContextoPista),
+    "explicacion-guiada": _campos(ContextoEjercicio),
+    "gen-ejercicio": {
+        "curso",
+        "oaTextoOficial",
+        "nivel",
+        "protagonista",
+        "lugar",
+        "maxPalabras",
+        "formatoRespuesta",
+        "notaFormato",
+        "rangoNumerico",
+        "ejemploGold",
+    },
+    "resolver-ejercicio": {"curso", "enunciado", "formatoRespuesta"},
+    "triaje-ejercicio": {"curso", "ejercicioJson"},
+}
 
 
 # Salidas estructuradas -------------------------------------------------------------------
@@ -105,7 +137,7 @@ class EjercicioLLM(BaseModel):
 
     El orden de los campos es el orden en que el modelo los escribe: la solución va antes que
     la respuesta para que la respuesta salga de los pasos. Con la respuesta primero, en la
-    prueba del 08-dic-2026 el modelo se comprometía con un número antes de calcular, y la
+    primera prueba el modelo se comprometía con un número antes de calcular, y la
     mitad de los descartes eran "la respuesta final no es el resultado de la solución"."""
 
     enunciado: str
@@ -161,11 +193,20 @@ class AdaptadorLLM:
         self.circuito = CircuitBreaker(
             self.ajustes.llm_fallos_para_corte, self.ajustes.llm_segundos_de_corte, reloj
         )
+        self._reloj = reloj
         self._esperar = esperar
 
     @property
     def habilitado(self) -> bool:
         return self.proveedor is not None
+
+    def disponible(self, bd: Session) -> bool:
+        """¿Respondería ahora? Con clave, circuito cerrado y presupuesto del mes. No llama."""
+        return (
+            self.habilitado
+            and self.circuito.permite()
+            and self.gasto_del_mes(bd) < self.ajustes.llm_tope_usd
+        )
 
     # Operaciones del tutor (estrategia_llm.md §3) ---------------------------------------
     # `aceptable` es el filtro del orquestador (no revelación, números nuevos): si rechaza el
@@ -180,7 +221,7 @@ class AdaptadorLLM:
             "retroalimentacion",
             vars(ctx),
             0.4,
-            120,
+            250,
             None,
             sesion_id,
             validar=_por_texto(aceptable),
@@ -196,7 +237,7 @@ class AdaptadorLLM:
             "pista",
             vars(ctx),
             0.4,
-            120,
+            300,
             None,
             sesion_id,
             validar=_por_texto(aceptable),
@@ -223,7 +264,7 @@ class AdaptadorLLM:
             "explicacion-guiada",
             vars(ctx),
             0.3,
-            400,
+            500,
             PasosNarrados,
             sesion_id,
             validar=validar,
@@ -281,14 +322,33 @@ class AdaptadorLLM:
 
     # Núcleo --------------------------------------------------------------------------
 
-    def gasto_del_mes(self, bd: Session) -> Decimal:
+    def validar_prompts(self) -> list[str]:
+        """Los defectos de las plantillas, uno por línea. Vacía si todas funcionan."""
+        errores = (self.prompts.error(n, v) for n, v in VARIABLES_POR_PLANTILLA.items())
+        return [error for error in errores if error]
+
+    def _preparar(
+        self, plantilla: str, variables: dict[str, Any], sistema: str | None
+    ) -> tuple[PromptVersionado, str] | None:
+        """El prompt y las instrucciones, o None si una plantilla está mala. Se captura cualquier
+        error: los prompts se editan sin tocar el código, y uno defectuoso no puede costarle al
+        niño la respuesta que acaba de dar."""
+        try:
+            prompt = self.prompts.render(plantilla, **variables)
+            return prompt, sistema or self.prompts.render("tutor-sistema").texto
+        except Exception:
+            log.exception("El prompt %s no se pudo preparar: se usa el mensaje local.", plantilla)
+            return None
+
+    def gasto_del_mes(self, bd: Session, operaciones: tuple[str, ...] | None = None) -> Decimal:
+        """Lo gastado en el mes en curso; con `operaciones`, solo en ellas."""
         inicio = datetime.now(UTC).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-        total = bd.scalar(
-            select(func.coalesce(func.sum(LlamadaLLM.costo_usd), 0)).where(
-                LlamadaLLM.creado_en >= inicio
-            )
+        consulta = select(func.coalesce(func.sum(LlamadaLLM.costo_usd), 0)).where(
+            LlamadaLLM.creado_en >= inicio
         )
-        return Decimal(total)
+        if operaciones is not None:
+            consulta = consulta.where(LlamadaLLM.operacion.in_(operaciones))
+        return Decimal(bd.scalar(consulta))
 
     def _costo(self, entrada: int, salida: int) -> Decimal:
         a = self.ajustes
@@ -296,6 +356,19 @@ class AdaptadorLLM:
         return (
             a.llm_precio_entrada_usd_mtok * entrada + a.llm_precio_salida_usd_mtok * salida
         ) / millon
+
+    def _registrar(self, bd: Session, fila: LlamadaLLM) -> None:
+        """Guarda la llamada y lo que anotó el filtro. Si mientras respondía el LLM se borró el
+        perfil, la llamada se registra sin sesión: su costo igual cuenta para el tope."""
+        bd.add(fila)
+        try:
+            bd.commit()
+        except IntegrityError:
+            bd.rollback()
+            log.warning("La sesión de práctica ya no existe: la llamada se registra sin ella.")
+            fila.sesion_id = None
+            bd.add(fila)
+            bd.commit()
 
     def _llamar(
         self,
@@ -311,24 +384,48 @@ class AdaptadorLLM:
         validar: Callable[[RespuestaLLM], bool] | None = None,
         fuera_de_linea: bool = False,
     ) -> RespuestaLLM | None:
+        """Llama al proveedor sin retener una conexión a la base.
+
+        Confirma `bd` antes de llamar y confirma el registro al terminar: quien la usa deja sus
+        datos coherentes antes, y después no debe contar con volver a leerlos (el perfil pudo
+        borrarse mientras tanto)."""
         if not self.habilitado:
             return None  # sin clave: modo local, nada que registrar
         a = self.ajustes
-        prompt = self.prompts.render(plantilla, **variables)
+        preparado = self._preparar(plantilla, variables, sistema)
         registro = dict(
             operacion=operacion,
             modelo=a.llm_modelo,
-            version_prompt=prompt.version,
+            version_prompt=preparado[0].version if preparado else "desconocida",
             sesion_id=sesion_id,
         )
-
-        if not self.circuito.permite():
-            bd.add(LlamadaLLM(**registro, resultado="degradado"))
+        if preparado is None:
+            bd.commit()  # guarda lo de quien llama
+            self._registrar(bd, LlamadaLLM(**registro, resultado="error"))
             return None
-        gasto = self.gasto_del_mes(bd)
+        prompt, instrucciones = preparado
+
+        disponible = self.circuito.permite()
+        gasto = self.gasto_del_mes(bd) if disponible else Decimal(0)
+        sin_cupo = (
+            disponible
+            and fuera_de_linea
+            and self.gasto_del_mes(bd, OPERACIONES_GENERACION) >= a.llm_tope_generacion_usd
+        )
+        bd.commit()  # guarda lo de quien llama y devuelve la conexión al pool
+        if not disponible:
+            self._registrar(bd, LlamadaLLM(**registro, resultado="degradado"))
+            return None
         if gasto >= a.llm_tope_usd:
-            bd.add(LlamadaLLM(**registro, resultado="tope"))
+            self._registrar(bd, LlamadaLLM(**registro, resultado="tope"))
             log.error("Tope mensual de LLM alcanzado (US$%s): modo local.", gasto)
+            return None
+        if sin_cupo:
+            self._registrar(bd, LlamadaLLM(**registro, resultado="tope"))
+            log.warning(
+                "La generación llegó a su tope mensual (US$%s): el resto es para los niños.",
+                a.llm_tope_generacion_usd,
+            )
             return None
         if gasto >= a.llm_tope_usd * a.llm_alerta_fraccion:
             log.warning(
@@ -337,7 +434,7 @@ class AdaptadorLLM:
 
         solicitud = Solicitud(
             modelo=a.llm_modelo,
-            instrucciones=sistema or self.prompts.render("tutor-sistema").texto,
+            instrucciones=instrucciones,
             entrada=prompt.texto,
             temperatura=temperatura if a.llm_usar_temperatura else None,
             max_tokens=max_tokens,
@@ -345,41 +442,48 @@ class AdaptadorLLM:
             esquema=esquema,
             razonamiento=(a.llm_razonamiento_fuera_de_linea or None) if fuera_de_linea else None,
         )
-        inicio = time.monotonic()
-        resultado, respuesta = "error", None
+
+        def fila(resultado: str, inicio: float, uso: RespuestaLLM | ErrorProveedor) -> LlamadaLLM:
+            return LlamadaLLM(
+                **registro,
+                resultado=resultado,
+                latencia_ms=int((time.monotonic() - inicio) * 1000),
+                tokens_entrada=uso.tokens_entrada,
+                tokens_salida=uso.tokens_salida,
+                costo_usd=self._costo(uso.tokens_entrada, uso.tokens_salida),
+            )
+
+        # Se registra cada intento, no solo el último: todos pueden costar (RNF-C1).
+        limite = None if fuera_de_linea else self._reloj() + a.llm_presupuesto_segundos
         for intento in range(a.llm_reintentos + 1):
+            if limite is not None:
+                queda = limite - self._reloj()
+                solicitud = replace(solicitud, timeout=min(a.llm_timeout_segundos, queda))
+            inicio = time.monotonic()
             try:
                 respuesta = self.proveedor.completar(solicitud)
-                resultado = "ok"
-                break
-            except ErrorTransitorio as e:
-                resultado = "timeout" if "timeout" in str(e).lower() else "error"
+            except ErrorProveedor as e:
+                resultado = "timeout" if isinstance(e, ErrorTimeout) else "error"
+                self._registrar(bd, fila(resultado, inicio, e))
+                if not isinstance(e, ErrorTransitorio):
+                    log.error("LLM %s falló sin reintento: %s", operacion, e)
+                    break
                 log.warning("LLM %s falló (intento %s): %s", operacion, intento + 1, e)
-                if intento < a.llm_reintentos:
-                    self._esperar(ESPERAS_REINTENTO[min(intento, len(ESPERAS_REINTENTO) - 1)])
-            except ErrorPermanente as e:
-                log.error("LLM %s falló sin reintento: %s", operacion, e)
-                resultado = "error"
-                break
-
-        latencia = int((time.monotonic() - inicio) * 1000)
-        if respuesta is None:
-            self.circuito.fallo()
-            bd.add(LlamadaLLM(**registro, resultado=resultado, latencia_ms=latencia))
-            return None
-        self.circuito.exito()  # el proveedor respondió; que el filtro rechace no es una falla
-        filtrada = validar is not None and not validar(respuesta)
-        bd.add(
-            LlamadaLLM(
-                **registro,
-                resultado="filtrado" if filtrada else "ok",
-                latencia_ms=latencia,
-                tokens_entrada=respuesta.tokens_entrada,
-                tokens_salida=respuesta.tokens_salida,
-                costo_usd=self._costo(respuesta.tokens_entrada, respuesta.tokens_salida),
-            )
-        )
-        return None if filtrada else respuesta
+                if intento == a.llm_reintentos:
+                    break
+                espera = ESPERAS_REINTENTO[min(intento, len(ESPERAS_REINTENTO) - 1)]
+                if limite is not None and (
+                    limite - self._reloj() - espera < a.llm_minimo_para_reintentar
+                ):
+                    break  # no alcanza: mejor el mensaje local que hacer esperar más al niño
+                self._esperar(espera)
+            else:
+                self.circuito.exito()  # respondió; que el filtro rechace no es una falla
+                filtrada = validar is not None and not validar(respuesta)
+                self._registrar(bd, fila("filtrado" if filtrada else "ok", inicio, respuesta))
+                return None if filtrada else respuesta
+        self.circuito.fallo()  # una por operación, no por intento
+        return None
 
 
 def _por_texto(aceptable: "Filtro | None") -> Callable[[RespuestaLLM], bool] | None:

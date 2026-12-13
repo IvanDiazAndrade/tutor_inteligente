@@ -6,7 +6,14 @@ import uuid
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    StringConstraints,
+)
 from pydantic.alias_generators import to_camel
 
 from tutor.seguridad import MAX_BYTES_BCRYPT
@@ -14,6 +21,20 @@ from tutor.seguridad import MAX_BYTES_BCRYPT
 
 class Esquema(BaseModel):
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, from_attributes=True)
+
+
+class Salud(BaseModel):
+    """GET /salud. Sin camelCase: la app ya lee `base_datos`."""
+
+    estado: str
+    version: str
+    base_datos: Literal["ok", "sin conexión"]
+    llm: Literal["activo", "sin clave"]
+    ultima_reposicion: str | None  # la última que terminó bien (ISO 8601, UTC)
+
+
+class Listo(BaseModel):
+    listo: bool
 
 
 def _cabe_en_bcrypt(valor: str) -> str:
@@ -42,6 +63,10 @@ class RegistroApoderado(Esquema):
 
 class IngresoApoderado(Esquema):
     email: Correo
+    contrasena: str
+
+
+class BorrarCuenta(Esquema):
     contrasena: str
 
 
@@ -167,9 +192,15 @@ class EjercicioParaEstudiante(Esquema):
     pistas_restantes: int
 
 
+def _tiempo_posible(valor: object) -> object:
+    """Entre 0 y un día. Un ejercicio abierto desde ayer, o un teléfono al que le cambiaron la
+    hora, no es motivo para rechazar la respuesta del niño."""
+    return min(max(valor, 0), 24 * 60 * 60) if isinstance(valor, int) else valor
+
+
 class RespuestaEstudiante(Esquema):
     respuesta: str = Field(min_length=1, max_length=100)
-    tiempo_segundos: int = Field(ge=0, le=24 * 60 * 60)
+    tiempo_segundos: Annotated[int, BeforeValidator(_tiempo_posible)]
 
 
 class RespuestaTutor(Esquema):
@@ -180,18 +211,31 @@ class RespuestaTutor(Esquema):
     ofrece_resolver_juntos: bool
     cambio_nivel: Literal["sube", "baja"] | None
     insignia: str | None = None  # la unidad que se acaba de dominar (CU-5)
-    degradado: bool  # True mientras el tutor responda con mensajes locales (sin LLM)
+    degradado: bool  # el LLM no está disponible: el tutor responde con sus textos locales
+
+
+# En las ayudas, `degradado` tiene un valor por defecto porque las guardadas para reintentos
+# (idempotencia.py) antes de agregarlo no lo traen.
 
 
 class PistaTutor(Esquema):
     numero: int
     mensaje: str
     pistas_restantes: int
+    degradado: bool = False
+
+
+class Mensaje(Esquema):
+    """Respuesta a "No entiendo"."""
+
+    mensaje: str
+    degradado: bool = False
 
 
 class ExplicacionGuiada(Esquema):
     pasos: list[str]
     analogo: EjercicioParaEstudiante | None
+    degradado: bool = False
 
 
 # Panel del apoderado (F4) ------------------------------------------------------------------

@@ -1,16 +1,18 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { api, ErrorApi, type PerfilEstudiante } from '@/api/cliente';
+import { api, ErrorApi, mensajeDeError, type PerfilEstudiante } from '@/api/cliente';
 import { BotonPrimario } from '@/components/BotonPrimario';
 import { CampoTexto } from '@/components/CampoTexto';
 import { EstadoConsulta } from '@/components/EstadoConsulta';
 import { Octavio } from '@/components/Octavio';
+import { registrarError } from '@/errores';
 import { Protegida } from '@/sesion/Protegida';
+import { crearSinDuplicar } from '@/sesion/reintentos';
 import { useSesion } from '@/sesion/SesionContext';
 import { useConsulta } from '@/sesion/useConsulta';
 
@@ -22,14 +24,16 @@ const CURSOS = [4, 5, 6] as const;
 // se puede borrar el perfil con todo su historial, previa confirmación (RF-A6).
 function FormularioPerfil({
   existente,
+  conocidos,
   puedeVolver,
   alAcceso,
 }: {
   existente: PerfilEstudiante | null;
+  conocidos: PerfilEstudiante[]; // los de la cuenta al abrir el formulario
   puedeVolver: boolean; // ya hay otros estudiantes: se puede volver al panel sin guardar
   alAcceso: boolean; // se llegó desde "+ Agregar estudiante" en el acceso: se vuelve ahí
 }) {
-  const { sesion, perfiles, recordarPerfil, recordarPerfiles } = useSesion();
+  const { sesion, cerrar, perfiles, recordarPerfil, recordarPerfiles } = useSesion();
   const consultas = useQueryClient();
   const editando = existente !== null;
   const [alias, setAlias] = useState(existente?.alias ?? '');
@@ -38,6 +42,17 @@ function FormularioPerfil({
   const [pinRepetido, setPinRepetido] = useState('');
   const [aviso, setAviso] = useState('');
   const [enviando, setEnviando] = useState(false);
+  const incierto = useRef(false); // no se sabe si el intento anterior alcanzó a crear el perfil
+
+  // Con 401 la sesión venció: al cerrarla, Protegida lleva al ingreso.
+  const alFallar = async (accion: string, e: unknown) => {
+    if (e instanceof ErrorApi && e.estado === 401) await cerrar();
+    else setAviso(mensajeDeError(accion, e));
+  };
+  // Lo que sigue a un cambio ya hecho en el servidor: si el teléfono no puede recordarlo, no se
+  // muestra como error, porque invitaría a repetirlo. La próxima vez que ingrese se actualiza.
+  const recordar = (guardado: Promise<void>) =>
+    guardado.catch((e) => registrarError('recordar los perfiles', e));
 
   const soloDigitos = (v: string) => v.replace(/\D/g, '').slice(0, 4);
 
@@ -53,8 +68,8 @@ function FormularioPerfil({
       const datos = { alias: alias.trim(), curso, ...(cambiaPin ? { pin } : {}) };
       const perfil = existente
         ? await api.editarEstudiante(sesion!.token, existente.id, datos)
-        : await api.crearEstudiante(sesion!.token, { ...datos, pin });
-      await recordarPerfil({ id: perfil.id, alias: perfil.alias, curso: perfil.curso });
+        : await crearSinDuplicar(sesion!.token, { ...datos, pin }, conocidos, incierto);
+      await recordar(recordarPerfil({ id: perfil.id, alias: perfil.alias, curso: perfil.curso }));
       await consultas.invalidateQueries({ queryKey: ['panel-apoderado'] });
       await consultas.invalidateQueries({ queryKey: ['estudiantes-del-apoderado'] });
       // El primer estudiante de una cuenta nueva, y los que se agregan desde el acceso, llevan a
@@ -64,7 +79,7 @@ function FormularioPerfil({
         router.replace({ pathname: '/apoderado', params: { estudiante: perfil.id } });
       else router.replace('/');
     } catch (e) {
-      setAviso(e instanceof ErrorApi ? e.message : 'Algo salió mal. Intenta otra vez.');
+      await alFallar('guardar el perfil', e);
     } finally {
       setEnviando(false);
     }
@@ -85,12 +100,12 @@ function FormularioPerfil({
             setEnviando(true);
             try {
               await api.borrarEstudiante(sesion!.token, existente.id);
-              await recordarPerfiles(perfiles.filter((p) => p.id !== existente.id));
+              await recordar(recordarPerfiles(perfiles.filter((p) => p.id !== existente.id)));
               await consultas.invalidateQueries({ queryKey: ['estudiantes-del-apoderado'] });
               consultas.removeQueries({ queryKey: ['panel-apoderado'] });
               router.replace('/apoderado');
             } catch (e) {
-              setAviso(e instanceof ErrorApi ? e.message : 'Algo salió mal. Intenta otra vez.');
+              await alFallar('borrar el perfil', e);
               setEnviando(false);
             }
           },
@@ -182,6 +197,19 @@ function FormularioPerfil({
                 </Text>
               </Pressable>
             )}
+            {!puedeVolver && (
+              // Sin estudiantes no se llega al panel: la cuenta se puede borrar desde aquí.
+              <Pressable
+                accessibilityRole="button"
+                accessibilityHint="Abre una pantalla que pide tu contraseña."
+                onPress={() => router.push('/apoderado/cuenta')}
+                className="items-center py-2"
+              >
+                <Text className="font-nunito-bold text-xs text-red-700 underline">
+                  Borrar mi cuenta
+                </Text>
+              </Pressable>
+            )}
             {existente && (
               <Pressable
                 accessibilityRole="button"
@@ -218,9 +246,21 @@ function CargarPerfil() {
     );
   }
   const existente = (id && consulta.data.find((e) => e.id === id)) || null;
+  if (id && !existente) {
+    // Se borró desde otro teléfono.
+    return (
+      <EstadoConsulta
+        texto="Ese perfil ya no existe."
+        esTablet={false}
+        onReintentar={() => router.replace('/apoderado')}
+        textoBoton="Volver"
+      />
+    );
+  }
   return (
     <FormularioPerfil
       existente={existente}
+      conocidos={consulta.data}
       puedeVolver={consulta.data.length > 0}
       alAcceso={volver === 'acceso'}
     />

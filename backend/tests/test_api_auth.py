@@ -1,5 +1,13 @@
 """Registro, ingreso y perfil del estudiante (CU-1, CU-9)."""
 
+from datetime import UTC, datetime, timedelta
+from uuid import UUID
+
+import pytest
+
+from tutor.modelos import Estudiante
+from tutor.rutas.auth import aviso_de_bloqueo
+
 APODERADO = {"email": "apoderado@ejemplo.cl", "contrasena": "clave-segura-1"}
 
 
@@ -122,6 +130,93 @@ def test_cinco_pin_incorrectos_bloquean_el_perfil(cliente):
     assert _login_estudiante(cliente, estudiante_id, "0000").status_code == 423
     # Durante el bloqueo ni siquiera el PIN correcto entra.
     assert _login_estudiante(cliente, estudiante_id, "1234").status_code == 423
+
+
+def test_el_bloqueo_vence_y_el_pin_correcto_vuelve_a_entrar(cliente, sesion):
+    estudiante_id = _crear_estudiante(cliente, _apoderado_con_token(cliente))
+    _bloquear(cliente, sesion, estudiante_id)
+    assert _login_estudiante(cliente, estudiante_id, "1234").status_code == 200
+
+
+def test_acertar_el_pin_reinicia_la_cuenta_de_fallos(cliente):
+    estudiante_id = _crear_estudiante(cliente, _apoderado_con_token(cliente))
+    pines = ["0000"] * 4 + ["1234"] + ["0000"] * 4 + ["1234"]
+    estados = [_login_estudiante(cliente, estudiante_id, pin).status_code for pin in pines]
+    assert estados == [401] * 4 + [200] + [401] * 4 + [200]
+
+
+def test_un_pin_nuevo_desbloquea_al_instante(cliente):
+    token = _apoderado_con_token(cliente)
+    estudiante_id = _crear_estudiante(cliente, token)
+    for _ in range(5):
+        _login_estudiante(cliente, estudiante_id, "0000")
+    ruta = f"/apoderado/estudiantes/{estudiante_id}"
+    cliente.patch(ruta, json={"pin": "1234"}, headers=_cabecera(token))
+    assert _login_estudiante(cliente, estudiante_id, "1234").status_code == 200
+
+
+def _bloquear(cliente, sesion, estudiante_id: str) -> int:
+    """Provoca un bloqueo, lo da por cumplido y devuelve cuántos minutos duraba."""
+    for _ in range(5):
+        respuesta = _login_estudiante(cliente, estudiante_id, "0000")
+    assert respuesta.status_code == 423
+    estudiante = sesion.get(Estudiante, UUID(estudiante_id))
+    ahora = datetime.now(UTC)
+    minutos = round((estudiante.bloqueado_hasta - ahora).total_seconds() / 60)
+    estudiante.bloqueado_hasta = ahora - timedelta(seconds=1)
+    sesion.commit()
+    return minutos
+
+
+def test_cada_bloqueo_seguido_dura_el_doble_hasta_un_maximo(cliente, sesion):
+    estudiante_id = _crear_estudiante(cliente, _apoderado_con_token(cliente))
+    duraciones = [_bloquear(cliente, sesion, estudiante_id) for _ in range(8)]
+    assert duraciones == [5, 10, 20, 40, 80, 160, 320, 320]
+
+
+@pytest.mark.parametrize("como", ["ingreso correcto", "PIN nuevo"])
+def test_el_bloqueo_vuelve_a_durar_5_minutos(cliente, sesion, como):
+    token = _apoderado_con_token(cliente)
+    estudiante_id = _crear_estudiante(cliente, token)
+    assert [_bloquear(cliente, sesion, estudiante_id) for _ in range(2)] == [5, 10]
+
+    if como == "ingreso correcto":
+        assert _login_estudiante(cliente, estudiante_id, "1234").status_code == 200
+    else:
+        ruta = f"/apoderado/estudiantes/{estudiante_id}"
+        cliente.patch(ruta, json={"pin": "9876"}, headers=_cabecera(token))
+    assert _bloquear(cliente, sesion, estudiante_id) == 5
+
+
+def test_el_bloqueo_dice_cuanto_falta(cliente, sesion):
+    estudiante_id = _crear_estudiante(cliente, _apoderado_con_token(cliente))
+    for _ in range(5):
+        respuesta = _login_estudiante(cliente, estudiante_id, "0000")
+    assert respuesta.json()["detail"] == "Espera 5 minutos, o pide ayuda a tu apoderado."
+
+    # Al insistir se informa lo que falta, no la duración completa.
+    estudiante = sesion.get(Estudiante, UUID(estudiante_id))
+    estudiante.bloqueado_hasta = datetime.now(UTC) + timedelta(minutes=1, seconds=30)
+    sesion.commit()
+    respuesta = _login_estudiante(cliente, estudiante_id, "1234")
+    assert respuesta.status_code == 423
+    assert respuesta.json()["detail"] == "Espera 2 minutos, o pide ayuda a tu apoderado."
+
+
+@pytest.mark.parametrize(
+    ("falta", "texto"),
+    [
+        (timedelta(seconds=1), "1 minuto"),
+        (timedelta(minutes=1), "1 minuto"),
+        (timedelta(minutes=40), "40 minutos"),
+        (timedelta(minutes=59, seconds=1), "1 hora"),
+        (timedelta(minutes=61), "1 hora y 1 minuto"),
+        (timedelta(minutes=80), "1 hora y 20 minutos"),
+        (timedelta(minutes=320), "5 horas y 20 minutos"),
+    ],
+)
+def test_la_espera_se_escribe_en_horas_y_minutos(falta, texto):
+    assert aviso_de_bloqueo(falta) == f"Espera {texto}, o pide ayuda a tu apoderado."
 
 
 def test_el_apoderado_cambia_curso_y_pin(cliente):

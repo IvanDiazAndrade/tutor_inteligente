@@ -280,13 +280,26 @@ function PanelEstudiante({
       <Pressable
         accessibilityRole="button"
         accessibilityHint="Vuelve a la pantalla de perfiles. Para entrar otra vez al panel se pide tu contraseña."
-        onPress={() => cerrar().then(() => router.replace('/'))}
+        onPress={() => {
+          router.replace('/'); // antes de cerrar: sin sesión, esta pantalla lleva al ingreso
+          cerrar();
+        }}
         className="py-2"
       >
         <Text
           className={`font-nunito-extrabold text-primario-claro underline ${g ? 'text-base' : 'text-[13px]'}`}
         >
           Salir
+        </Text>
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityHint="Abre una pantalla que pide tu contraseña."
+        onPress={() => router.push('/apoderado/cuenta')}
+        className="py-2"
+      >
+        <Text className={`font-nunito-bold text-red-700 underline ${g ? 'text-sm' : 'text-xs'}`}>
+          Borrar mi cuenta
         </Text>
       </Pressable>
     </View>

@@ -15,10 +15,14 @@ from pathlib import Path
 import yaml
 from sqlalchemy.orm import Session
 
+from tutor.dominio.archivos import escribir_sin_perder
 from tutor.dominio.revision import aprobar, descartar, pendientes
+from tutor.dominio.verificacion import pasos_sin_verificar
 from tutor.modelos import Ejercicio
 
 DECISIONES = ("aprobar", "descartar")
+# Lo que se completa después de exportar: si hay algo escrito, es trabajo de alguien.
+CAMPOS_DE_REVISION = ("recomendacion_ia", "comentario_ia", "decision", "motivo", "revisor")
 MARCA_IA = " (con pre-revisión IA)"
 ENCABEZADO = """\
 # Planilla de revisión de problemas verbales generados por el LLM (capa 4, CU-14).
@@ -29,6 +33,9 @@ ENCABEZADO = """\
 #   decision: aprobar o descartar   (vacío = no revisado; no se toca)
 #   motivo:   obligatorio si descartas (si lo dejas vacío se usa el comentario_ia)
 #   revisor:  tu nombre completo
+#
+# pasos_sin_verificar: pasos de la solución cuya cuenta el sistema no pudo leer (por ejemplo,
+# "3 kg + 4 kg = 7 kg"). Calcúlalos tú.
 #
 # recomendacion_ia y comentario_ia son una pre-revisión asistida por IA: una sugerencia, no
 # una decisión. Si firmas, la decisión es tuya y queda registrada como
@@ -47,15 +54,12 @@ def fila(e: Ejercicio) -> dict:
         "enunciado": e.enunciado,
         "respuesta": e.respuesta_final,
         "solucion": list(e.solucion_referencia),
+        "pasos_sin_verificar": pasos_sin_verificar(e.solucion_referencia),
         "pistas": list(e.pistas),
         "errores_comunes": [
             f"{x['respuesta']} → {x['retroalimentacion']}" for x in e.errores_comunes
         ],
-        "recomendacion_ia": None,
-        "comentario_ia": None,
-        "decision": None,
-        "motivo": None,
-        "revisor": None,
+        **dict.fromkeys(CAMPOS_DE_REVISION),
     }
 
 
@@ -66,9 +70,14 @@ def exportar(sesion: Session, unidades: list[str] | None = None) -> list[dict]:
     return [fila(e) for e in lista]
 
 
-def escribir(filas: list[dict], ruta: Path) -> None:
-    cuerpo = yaml.safe_dump({"problemas": filas}, allow_unicode=True, sort_keys=False, width=100)
-    ruta.write_text(ENCABEZADO + "\n" + cuerpo, encoding="utf-8")
+def _revision_perdida(anterior: dict, nueva: dict) -> bool:
+    return any(anterior.get(c) and anterior[c] != nueva.get(c) for c in CAMPOS_DE_REVISION)
+
+
+def escribir(filas: list[dict], ruta: Path, forzar: bool = False) -> None:
+    """ValueError si la planilla que ya existe tiene otros problemas o algo escrito por quien
+    la revisó."""
+    escribir_sin_perder(ruta, ENCABEZADO, "problemas", filas, forzar, _revision_perdida)
 
 
 def leer(ruta: Path) -> list[dict]:

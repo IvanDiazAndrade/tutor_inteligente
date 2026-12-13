@@ -639,7 +639,7 @@ class SumaRestaDecimales:
 class NumerosGrandes:
     id = "5B-OA1-numeros-grandes"
     unidad_id = "5B-OA1"
-    version = 1
+    version = 2  # v2: el redondeo explica el canje cuando la cifra es 9
 
     def instanciar(self, nivel: int, azar: random.Random) -> EjercicioGenerado:
         # N1: valor posicional de una cifra en números de 7 a 9 cifras · N2: redondear a la
@@ -667,6 +667,15 @@ class NumerosGrandes:
         truncado = n // potencia * potencia
         criterio = "5 o más" if sube else "menor que 5"
         efecto = "sube en 1" if sube else "se mantiene"
+        aclaracion = ""
+        if sube and x == 9:
+            # "Sube en 1" no le dice al niño qué escribir: 9 + 1 no cabe en un lugar.
+            efecto = "pasa a 0 y se suma 1 a la cifra de su izquierda"
+            izquierda = n // potencia // 10
+            if izquierda == 0:
+                aclaracion = " Como no hay otra cifra, se escribe un 1."
+            elif izquierda % 10 == 9:
+                aclaracion = " Si también es 9, repite lo mismo."
         candidatos = [
             (
                 str(truncado) if sube else str(truncado + potencia),
@@ -693,16 +702,16 @@ class NumerosGrandes:
             respuesta,
             [
                 f"La cifra de las {plural} es {x}; se mira la cifra de su derecha, que es {y}.",
-                f"Como {y} es {criterio}, la cifra de las {plural} {efecto} y las cifras de "
-                "la derecha pasan a ser 0.",
+                f"Como {y} es {criterio}, la cifra de las {plural} {efecto}.{aclaracion} Las "
+                "cifras de la derecha pasan a ser 0.",
                 f"{miles(n)} redondeado a la {singular} es {miles(r)}.",
             ],
             _errores(respuesta, candidatos),
             [
                 "Para redondear, mira la cifra que está justo a la derecha de la posición pedida.",
                 f"La cifra de las {plural} es {x} y la de su derecha es {y}.",
-                f"Como {y} es {criterio}, la cifra de las {plural} {efecto}. Después, todo lo "
-                "de la derecha se vuelve 0.",
+                f"Como {y} es {criterio}, la cifra de las {plural} {efecto}.{aclaracion} "
+                "Después, todo lo de la derecha se vuelve 0.",
             ],
         )
 
@@ -901,7 +910,8 @@ def _cuadricula(v: Fraction) -> dict:
 class FraccionDecimal:
     id = "5B-OA10-fraccion-decimal"
     unidad_id = "5B-OA10"
-    version = 2  # v2: cuadrícula de 100 en los niveles 1 y 2
+    # v2: cuadrícula de 100 en los niveles 1 y 2 · v3: la pista 3 del nivel 3 no da la fracción
+    version = 3
 
     def instanciar(self, nivel: int, azar: random.Random) -> EjercicioGenerado:
         # N1: denominador 10 o 100 a decimal · N2: denominador 2, 4 o 5 a decimal (amplificando)
@@ -1071,8 +1081,9 @@ class FraccionDecimal:
             [
                 "Un decimal con una cifra después de la coma son décimos; con dos, centésimos.",
                 f"Fíjate cuántas cifras hay después de la coma: son {nombre}.",
-                f"Son {N} {nombre}: escribe la fracción con numerador {N} y denominador {D}, "
-                "y simplifícala si se puede.",
+                "El nombre te dice el denominador: los décimos van sobre 10 y los centésimos, "
+                "sobre 100. Arriba van las cifras que están después de la coma. Al final, "
+                "simplifica si se puede.",
             ],
         )
 

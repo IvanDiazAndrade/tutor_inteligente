@@ -13,6 +13,7 @@ from tutor.modelos import (
     DominioOA,
     Ejercicio,
     EjercicioServido,
+    Estudiante,
     Intento,
     Sesion,
 )
@@ -53,7 +54,7 @@ def _ejercicio_respondido(sesion, estudiante, respuestas, unidad=UNIDAD, pistas=
     sesion.flush()
 
 
-def _dominio(sesion, estudiante, indice, fecha, unidad=UNIDAD):
+def _dominio(sesion, estudiante, indice, fecha, unidad=UNIDAD, intentos=5):
     sesion.add(
         DominioOA(
             estudiante_id=estudiante.id,
@@ -61,7 +62,7 @@ def _dominio(sesion, estudiante, indice, fecha, unidad=UNIDAD):
             indice=Decimal(indice),
             nivel_actual=2,
             racha_correctas=0,
-            intentos_en_unidad=5,
+            intentos_en_unidad=intentos,
             fecha_ultimo_intento=fecha,
         )
     )
@@ -184,3 +185,45 @@ def test_unidad_dominada(sesion, estudiante):
 
     assert medidor.banda == "Dominado" and medidor.indice == pytest.approx(0.9)
     assert medidor.comentario == "Lo maneja muy bien, ya casi no necesita pistas."
+
+
+def test_con_la_mitad_de_errores_necesita_apoyo(sesion, estudiante):
+    ayer = AHORA - timedelta(days=1)
+    _dominio(sesion, estudiante, "0.5", ayer)
+    _ejercicio_respondido(sesion, estudiante, [(ayer, False, 60), (ayer, False, 70)])
+    _ejercicio_respondido(sesion, estudiante, [(ayer, True, 60)])
+
+    [medidor] = panel(sesion, estudiante, AHORA).medidores
+
+    assert medidor.necesita_apoyo
+    assert medidor.comentario == "Le está costando un poco: practicar con calma le ayudará."
+
+
+@pytest.mark.parametrize(("dias", "cuenta"), [(27, True), (29, False)])
+def test_los_errores_antiguos_no_marcan_dificultad(sesion, estudiante, dias, cuenta):
+    _dominio(sesion, estudiante, "0.5", AHORA - timedelta(days=1))
+    fecha = AHORA - timedelta(days=dias)
+    _ejercicio_respondido(sesion, estudiante, [(fecha, False, 60)] * 3)
+
+    [medidor] = panel(sesion, estudiante, AHORA).medidores
+
+    assert medidor.necesita_apoyo is cuenta
+
+
+def test_la_practica_de_un_hermano_no_aparece_en_el_panel(sesion, estudiante):
+    hermano = Estudiante(apoderado_id=estudiante.apoderado_id, alias="Teo", curso=5, pin_hash="x")
+    sesion.add(hermano)
+    sesion.flush()
+    ayer = AHORA - timedelta(days=1)
+    antes = panel(sesion, estudiante, AHORA)
+    _dominio(sesion, hermano, "0.5", ayer)
+    _ejercicio_respondido(sesion, hermano, [(ayer, False, 60)] * 3)
+
+    assert panel(sesion, estudiante, AHORA) == antes
+    assert panel(sesion, hermano, AHORA).medidores
+
+
+def test_dominado_exige_un_minimo_de_respuestas(sesion, estudiante):
+    _dominio(sesion, estudiante, "0.875", AHORA - timedelta(days=1), intentos=2)
+    [medidor] = panel(sesion, estudiante, AHORA).medidores
+    assert medidor.banda == "Practicando"

@@ -1,6 +1,6 @@
 """Modelos ORM: una clase por tabla de docs/modelo_base_datos.md (tarea 48).
 
-La fuente de verdad del esquema es la migración inicial (DDL literal del documento); estos
+La fuente de verdad del esquema son las migraciones, en conjunto (migrations/versions); estos
 modelos lo reflejan para que la API trabaje con objetos. `alembic check` confirma que ambos
 coinciden. Los CHECK se repiten aquí solo como documentación: los aplica la base de datos.
 """
@@ -45,6 +45,8 @@ class Apoderado(Base):
     id: Mapped[uuid.UUID] = mapped_column(**UUID_PK)
     email: Mapped[str] = mapped_column(CITEXT, unique=True)
     password_hash: Mapped[str] = mapped_column(Text)
+    # Sube al cambiar la contraseña: los tokens anteriores dejan de servir.
+    token_version: Mapped[int] = mapped_column(Integer, server_default=text("0"))
     creado_en: Mapped[datetime] = mapped_column(DateTime(timezone=True), **AHORA)
 
     # Hasta `max_estudiantes` por cuenta (RF-A1), en el orden en que se crearon.
@@ -69,6 +71,9 @@ class Estudiante(Base):
     curso: Mapped[int] = mapped_column(SmallInteger)
     pin_hash: Mapped[str] = mapped_column(Text)
     pin_fallos: Mapped[int] = mapped_column(SmallInteger, server_default=text("0"))
+    # Bloqueos seguidos: cada uno dura el doble que el anterior.
+    pin_bloqueos: Mapped[int] = mapped_column(SmallInteger, server_default=text("0"))
+    token_version: Mapped[int] = mapped_column(Integer, server_default=text("0"))  # sube con el PIN
     bloqueado_hasta: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     puntaje_total: Mapped[int] = mapped_column(Integer, server_default=text("0"))
     creado_en: Mapped[datetime] = mapped_column(DateTime(timezone=True), **AHORA)
@@ -236,6 +241,20 @@ class Intento(Base):
     creado_en: Mapped[datetime] = mapped_column(DateTime(timezone=True), **AHORA)
 
 
+class RespuestaGuardada(Base):
+    """Lo respondido a cada `Idempotency-Key` (ver idempotencia.py)."""
+
+    __tablename__ = "respuesta_guardada"
+
+    ejercicio_servido_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("ejercicio_servido.id", ondelete="CASCADE"), primary_key=True
+    )
+    operacion: Mapped[str] = mapped_column(Text, primary_key=True)
+    clave: Mapped[str] = mapped_column(Text, primary_key=True)
+    respuesta: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    creado_en: Mapped[datetime] = mapped_column(DateTime(timezone=True), **AHORA)
+
+
 class DominioOA(Base):
     __tablename__ = "dominio_oa"
     __table_args__ = (
@@ -295,3 +314,17 @@ class EventoFiltro(Base):
     operacion: Mapped[str] = mapped_column(Text)
     texto_bloqueado: Mapped[str] = mapped_column(Text)  # datos sintéticos (RNF-S4)
     creado_en: Mapped[datetime] = mapped_column(DateTime(timezone=True), **AHORA)
+
+
+class PasadaReposicion(Base):
+    """Una pasada de reposición del banco (planificador.py). Sin `fin`: se cortó."""
+
+    __tablename__ = "pasada_reposicion"
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    inicio: Mapped[datetime] = mapped_column(DateTime(timezone=True), **AHORA)
+    fin: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    parametricos: Mapped[int] = mapped_column(Integer, server_default=text("0"))
+    verbales: Mapped[int] = mapped_column(Integer, server_default=text("0"))
+    descartados: Mapped[int] = mapped_column(Integer, server_default=text("0"))
+    error: Mapped[str | None] = mapped_column(Text)

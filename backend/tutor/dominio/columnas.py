@@ -1,4 +1,5 @@
-"""Suma y resta en columnas, escritas con caracteres, para las pistas (modelo_dominio.md §2).
+"""Las cuatro operaciones en columnas, escritas con caracteres, para las pistas (modelo_dominio.md
+§2).
 
 Una pista puede llevar, después de su frase, un bloque con la operación como en el cuaderno:
 
@@ -9,10 +10,11 @@ Una pista puede llevar, después de su frase, un bloque con la operación como e
     ───────
           0
 
-El bloque va separado de la frase por un salto de línea y siempre tiene la misma forma: una
-línea de marcas (reservas o canjes, puede ir vacía), los números, la raya y el resultado. La app
-lo muestra con letra de ancho fijo para que las columnas queden alineadas, y el LLM nunca lo
-reescribe: solo reformula la frase (ver `separar_bloque`).
+El bloque va separado de la frase por un salto de línea. El de suma, resta y multiplicación por
+una cifra tiene siempre la misma forma (las otras dos están en division_vertical y
+producto_dos_cifras_vertical): una línea de marcas (reservas o canjes, puede ir vacía), los
+números, la raya y el resultado. La app lo muestra con letra de ancho fijo para que las columnas
+queden alineadas, y el LLM nunca lo reescribe: solo reformula la frase (ver `separar_bloque`).
 
 Cada pista resuelve más columnas (de derecha a izquierda), pero nunca todas: la columna de más
 a la izquierda que tiene una cifra del resultado queda siempre sin resolver, así el bloque no

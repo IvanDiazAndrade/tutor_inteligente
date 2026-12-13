@@ -50,6 +50,7 @@ erDiagram
         smallint curso
         text pin_hash
         smallint pin_fallos
+        smallint pin_bloqueos
         timestamptz bloqueado_hasta
         int puntaje_total
     }
@@ -144,6 +145,15 @@ erDiagram
         text operacion
         text texto_bloqueado
     }
+    pasada_reposicion {
+        bigint id PK
+        timestamptz inicio
+        timestamptz fin
+        int parametricos
+        int verbales
+        int descartados
+        text error
+    }
 ```
 
 ## 3. DDL (PostgreSQL 16)
@@ -159,6 +169,7 @@ CREATE TABLE apoderado (
     id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     email          citext NOT NULL UNIQUE,
     password_hash  text   NOT NULL,                -- bcrypt (RNF-S1)
+    token_version  integer NOT NULL DEFAULT 0,     -- sube con la contraseña: invalida los tokens
     creado_en      timestamptz NOT NULL DEFAULT now()
 );
 
@@ -170,6 +181,8 @@ CREATE TABLE estudiante (
     curso            smallint NOT NULL CHECK (curso BETWEEN 4 AND 6),
     pin_hash         text NOT NULL,
     pin_fallos       smallint NOT NULL DEFAULT 0,
+    pin_bloqueos     smallint NOT NULL DEFAULT 0,   -- bloqueos seguidos; cada uno dura el doble
+    token_version    integer NOT NULL DEFAULT 0,    -- sube con el PIN: invalida los tokens
     bloqueado_hasta  timestamptz,
     puntaje_total    integer NOT NULL DEFAULT 0 CHECK (puntaje_total >= 0),
     creado_en        timestamptz NOT NULL DEFAULT now()
@@ -322,17 +335,17 @@ CREATE TABLE evento_filtro (
 
 ## 4. Consultas derivadas (referencia)
 
-**Stock de una celda** (F5, umbral de reposición < 5):
+**Stock de una celda** (F5, celdas bajo el objetivo de 20 paramétricos; los verbales se cuentan aparte):
 
 ```sql
 SELECT u.id, n.nivel, count(e.id) AS activos
 FROM unidad u
 CROSS JOIN generate_series(1, 3) AS n(nivel)
 LEFT JOIN ejercicio e ON e.unidad_id = u.id AND e.nivel = n.nivel
-                     AND e.estado = 'activo' AND e.fuente <> 'gold'
+                     AND e.estado = 'activo' AND e.fuente = 'parametrica'
 WHERE u.activa
 GROUP BY u.id, n.nivel
-HAVING count(e.id) < 5;
+HAVING count(e.id) < 20;
 ```
 
 **Servir un ejercicio no visto** (F1). Si no queda ninguno, se re-sirve el visto hace más tiempo (`modelo_estudiante.md` §7):
@@ -367,11 +380,12 @@ WHERE estudiante_id = :estudiante
 ```sql
 SELECT unidad_id,
        CASE WHEN indice < 0.4 THEN 'Empezando'
-            WHEN indice < 0.8 THEN 'Practicando'
+            WHEN indice < 0.8 OR intentos_en_unidad < 5 THEN 'Practicando'
             ELSE 'Dominado' END                  AS banda,
        (indice >= 0.4 AND fecha_ultimo_intento < now() - interval '21 days') AS para_repasar
 FROM dominio_oa
-WHERE estudiante_id = :estudiante;
+WHERE estudiante_id = :estudiante
+  AND intentos_en_unidad > 0;  -- abrir una unidad crea la fila, pero no es práctica
 ```
 
 ## 5. Reglas de integridad que no expresa el DDL
@@ -387,4 +401,9 @@ Las garantiza la capa de servicios y se prueban en la tarea 52:
 
 - **Marca "para repasar":** `modelo_estudiante.md` §5 dice que se limpia tras ≥ 3 intentos nuevos, pero §8 dice que se deriva por consulta, y la consulta la limpia con el primer intento. Se adopta la derivación (sin columna extra); si el equipo prefiere exigir 3 intentos, basta con un contador `intentos_desde_repaso` en `dominio_oa`.
 - **Varios estudiantes por apoderado** (RF-A1, actualización 23-nov-2026): hasta 3, cada uno con su PIN. La migración `c5e2a9d47b18` quitó el `UNIQUE` de `estudiante.apoderado_id` y dejó el índice `ix_estudiante_apoderado_id`; el máximo lo controla la API (`Settings.max_estudiantes`).
+- **Reintentos seguros** (12-dic-2026): la migración `d7f3b8e15a60` agregó `respuesta_guardada` (ejercicio servido, operación, clave y respuesta). Si la app reintenta con la misma `Idempotency-Key`, recibe lo ya respondido sin contar otro intento ni otra pista. Se borra en cascada con el ejercicio servido y, por lo tanto, con el perfil.
+- **Bloqueo del PIN** (12-dic-2026): la migración `e8a4c9f26b71` agregó `estudiante.pin_bloqueos`. El primer bloqueo dura 5 minutos y cada bloqueo seguido, el doble, hasta 5 h 20 min. Un ingreso correcto o un PIN nuevo lo vuelven a 0.
+- **Versión de los tokens** (13-dic-2026): la migración `f1b6d3a8c204` agregó `token_version` a `apoderado` y `estudiante`. Cambiar el PIN o la contraseña la sube, y los tokens emitidos antes dejan de servir.
+- **Cierre de sesiones** (13-dic-2026): la app no avisa cuando el niño deja de practicar. Al pedir un ejercicio tras más de 30 minutos sin actividad, la API cierra la sesión con la hora de lo último que hizo y abre otra (`Settings.sesion_minutos_inactividad`). Sin cambios en las tablas.
+- **Pasadas de reposición** (13-dic-2026): la migración `a9d2c7e41f58` agregó `pasada_reposicion` (inicio, fin, paramétricos, verbales, descartados y error). Una fila por pasada, también si falla; sin `fin`, el proceso se cortó. `GET /salud` informa la última que terminó bien.
 - **Retención de `evento_filtro.texto_bloqueado`:** es útil para analizar los fallos de la prueba adversarial. Si en el futuro se opera con usuarios reales, conviene fijar un plazo de borrado.
